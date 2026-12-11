@@ -97,7 +97,7 @@ in a REST API / SaaS surface.
 ## Completed Features
 
 ### v1.0.4.2
-✅ **Signal quality**: 5 false-positive rules fixed or removed (OPcache units, kernel minimums, `string|int` params, cache wrappers, lazy loading, Fastly-aware CDN rate limiting)
+✅ **Signal quality**: 5 false-positive findings removed (42 to 37 on a real store) and noise cut in the OPcache and kernel checks (OPcache units, kernel minimums, `string|int` params, cache wrappers, lazy loading, Fastly-aware CDN rate limiting)
 ✅ **Output**: single export hint per finding, readable HTML metadata, emoji-free CSV, `.md` markdown export
 ✅ **Build**: dependencies resolved for PHP 8.1 (`config.platform.php`)
 
