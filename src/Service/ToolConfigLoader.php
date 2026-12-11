@@ -104,6 +104,14 @@ class ToolConfigLoader
         return array_map('strval', $this->config['profiles'][$name]);
     }
 
+    /** PHP-FPM user for file-permission checks ("php_user"); null when not configured. */
+    public function getPhpUser(): ?string
+    {
+        $value = $this->config['php_user'] ?? null;
+
+        return is_string($value) === true && trim($value) !== '' ? trim($value) : null;
+    }
+
     public function getMinScoreThreshold(): ?float
     {
         $value = $this->config['thresholds']['min_score'] ?? null;

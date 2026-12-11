@@ -58,6 +58,7 @@ class M2PerformanceCommand extends Command
     private ?string $magentoRoot = null;
     private ?AnalysisRunner $runner = null;
     private ?ToolConfigLoader $toolConfig = null;
+    private ?string $phpUser = null;
     /** @var Recommendation[] Unfiltered results of the last run (score, baseline, dashboard). */
     private array $lastRecommendations = [];
     private array $analyzerTimings = [];
@@ -92,6 +93,7 @@ class M2PerformanceCommand extends Command
             ->addOption('generate-config', null, InputOption::VALUE_NONE, 'Generate Magento config commands')
             ->addOption('compare-to', null, InputOption::VALUE_REQUIRED, 'Compare results against a saved baseline (see baseline command)')
             ->addOption('config', null, InputOption::VALUE_REQUIRED, 'Path to .m2perf.json tool configuration file')
+            ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
             ->addOption('continue-on-error', null, InputOption::VALUE_NONE, 'Continue analysis when an individual analyzer fails (CI/CD friendly)');
     }
 
@@ -126,6 +128,8 @@ class M2PerformanceCommand extends Command
             is_string($configPath) === true ? $configPath : null,
             $this->magentoRoot
         );
+        $phpUserOption = $input->getOption('php-user');
+        $this->phpUser = is_string($phpUserOption) === true ? $phpUserOption : null;
         $this->runner = $this->createRunner();
 
         $selected = $this->resolveSelectedAnalyzers($profile, $input->getOption('areas'));
@@ -271,6 +275,7 @@ class M2PerformanceCommand extends Command
     {
         $runner = new AnalysisRunner($this->magentoRoot, $this->toolConfig);
         $runner->configureMode($this->magentoMode, $this->isDevModeAware);
+        $runner->configurePhpUser($this->phpUser);
 
         return $runner;
     }

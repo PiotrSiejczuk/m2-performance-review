@@ -5,6 +5,35 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4.3] - 2026-12-11
+
+Permission-check fix for v1.0.4.x. The security checklist now evaluates file permissions for the account
+PHP-FPM runs as, not for the user running the tool.
+
+### Fixed
+- **File-permission checks evaluated the CLI user instead of PHP-FPM**
+  ([#8](https://github.com/PiotrSiejczuk/m2-performance-review/issues/8)) - writability of `app/etc/env.php`,
+  `var/`, `generated/`, `pub/static/`, `pub/media/` and the writable-directory scan used `is_writable()`, which
+  answers for whoever runs the tool. Run as root or as the deploy user, the tool reported directories as writable
+  that PHP-FPM cannot write, flagged `env.php` as too permissive and missed the directories PHP-FPM really cannot
+  write. The checks now run for the PHP-FPM user: `--php-user`, `"php_user"` in `.m2perf.json`, otherwise
+  detected from running php-fpm workers or the pool configuration. Owner, group membership and mode bits are
+  evaluated, plus POSIX ACLs (named users, groups, mask) for the five critical paths when `getfacl` is installed.
+  When the user cannot be determined and the CLI runs as root, the checks are skipped with a Low finding instead
+  of reporting root's view. Findings name the user and how it was found and show the mode; exports carry
+  `php_user`, `php_group` and `path` metadata, and the writable-directory finding lists the directories.
+
+### Added
+- `--php-user=<user>` option for `review` and `baseline`, and the `"php_user"` key in `.m2perf.json`.
+
+### Technical Improvements
+- Validation: the reported setup reproduced on PHP 8.1 (CLI as root, PHP-FPM as a restricted user, code owned
+  by a deploy user). v1.0.4.2 reported 2 false findings there and missed 4; v1.0.4.3 reports exactly the 4 paths
+  PHP-FPM cannot write. Covered: `--php-user`, `.m2perf.json`, pool configuration, running workers, CLI-user
+  fallback, root without a known PHP-FPM user, group membership, POSIX ACL with and without a restricting mask.
+  A full review of a real store in Developer and Production mode returns the same findings as v1.0.4.2 (only
+  the permission wording changes), with 0 PHP warnings.
+
 ## [1.0.4.2] - 2026-12-11
 
 Signal-quality patch for v1.0.4.x. Removes false positives found by running the tool against a real

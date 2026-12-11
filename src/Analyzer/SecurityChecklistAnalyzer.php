@@ -5,16 +5,24 @@ namespace M2Performance\Analyzer;
 use M2Performance\Contract\AnalyzerInterface;
 use M2Performance\Helper\RecommendationCollector;
 use M2Performance\Model\Recommendation;
+use M2Performance\Service\WebServerUser;
 
 class SecurityChecklistAnalyzer implements AnalyzerInterface
 {
     private string $magentoRoot;
     private RecommendationCollector $collector;
+    private ?string $phpUser = null;
 
     public function __construct(string $magentoRoot, RecommendationCollector $collector)
     {
         $this->magentoRoot = rtrim($magentoRoot, "/\\");
         $this->collector = $collector;
+    }
+
+    /** PHP-FPM user from --php-user or "php_user" in .m2perf.json; null = auto-detect. */
+    public function setPhpUser(?string $phpUser): void
+    {
+        $this->phpUser = $phpUser;
     }
 
     public function analyze(): void
@@ -37,7 +45,23 @@ class SecurityChecklistAnalyzer implements AnalyzerInterface
             '/pub/media' => ['writable' => true, 'sensitive' => false]
         ];
 
-        $phpUser = $this->getPhpProcessUser();
+        $webUser = WebServerUser::resolve($this->phpUser);
+        if ($webUser->isFallback() === true && $webUser->isRoot() === true) {
+            // Root can write everything, so writability results would say nothing about PHP-FPM.
+            $this->collector->add(
+                'security',
+                'File-permission checks skipped',
+                Recommendation::PRIORITY_LOW,
+                sprintf(
+                    'The CLI runs as root, which can write everything, and the PHP-FPM user could not be determined. '
+                    . 'Detected: %s. Re-run with --php-user=<php-fpm user> or set "php_user" in .m2perf.json.',
+                    $webUser->describe()
+                )
+            );
+            return;
+        }
+
+        $permissionMetadata = ['php_user' => $webUser->getName(), 'php_group' => (string)$webUser->getGroupName()];
 
         foreach ($criticalPaths as $path => $requirements) {
             $fullPath = $this->magentoRoot . $path;
@@ -50,47 +74,49 @@ class SecurityChecklistAnalyzer implements AnalyzerInterface
             $ownerInfo = $this->getOwnerName($fileOwner);
             $groupInfo = $this->getGroupName($fileGroup);
 
-            // Check writability
-            $isWritableByPhp = is_writable($fullPath);
+            $isWritableByPhp = $webUser->canWrite($fullPath, true);
+            $mode = substr(sprintf('%o', (int)@fileperms($fullPath)), -4);
 
             if ($requirements['writable'] && !$isWritableByPhp) {
-                $this->collector->add(
+                $this->collector->addWithMetadata(
                     'security',
                     'Fix file permissions - not writable',
                     Recommendation::PRIORITY_HIGH,
                     sprintf(
-                        '%s should be writable by PHP process (user: %s). Current owner: %s:%s',
+                        '%s should be writable by the PHP-FPM user %s. Current owner: %s:%s, mode %s',
                         $path,
-                        $phpUser,
+                        $webUser->describe(),
                         $ownerInfo,
-                        $groupInfo
-                    )
+                        $groupInfo,
+                        $mode
+                    ),
+                    null,
+                    $permissionMetadata + ['path' => ltrim($path, '/')]
                 );
             } elseif (!$requirements['writable'] && $isWritableByPhp && $requirements['sensitive']) {
-                $this->collector->add(
+                $this->collector->addWithMetadata(
                     'security',
                     'Fix file permissions - too permissive',
                     Recommendation::PRIORITY_HIGH,
                     sprintf(
-                        '%s contains sensitive data and should NOT be writable by PHP process. Current owner: %s:%s',
+                        '%s contains sensitive data and should NOT be writable by the PHP-FPM user %s. Current owner: %s:%s, mode %s',
                         $path,
+                        $webUser->describe(),
                         $ownerInfo,
-                        $groupInfo
-                    )
+                        $groupInfo,
+                        $mode
+                    ),
+                    null,
+                    $permissionMetadata + ['path' => ltrim($path, '/')]
                 );
             }
         }
 
         // Optimized writable directory check
-        $this->checkWritableDirectoriesOptimized();
+        $this->checkWritableDirectoriesOptimized($webUser);
     }
 
-    private function getPhpProcessUser(): string
-    {
-        return get_current_user() ?: 'www-data';
-    }
-
-    private function checkWritableDirectoriesOptimized(): void
+    private function checkWritableDirectoriesOptimized(WebServerUser $webUser): void
     {
         $allowedWritable = ['/var', '/pub/media', '/pub/static', '/generated'];
         $skipDirs = ['/vendor', '/node_modules', '/.git'];
@@ -143,7 +169,7 @@ class SecurityChecklistAnalyzer implements AnalyzerInterface
                     break; // Stop after scanning limit
                 }
 
-                if ($item->isDir() && is_writable($item->getPathname())) {
+                if ($item->isDir() && $webUser->canWrite($item->getPathname())) {
                     $rel = substr($item->getPathname(), $rootLen);
                     $unexpected[] = $rel;
 
@@ -158,14 +184,17 @@ class SecurityChecklistAnalyzer implements AnalyzerInterface
         }
 
         if (count($unexpected) > $threshold) {
-            $this->collector->add(
+            $this->collector->addWithFiles(
                 'security',
                 'Review writable directories',
                 Recommendation::PRIORITY_MEDIUM,
                 sprintf(
-                    'Found %d writable directories outside recommended areas (var/, pub/media/, pub/static/, generated/). Review file permissions.',
-                    count($unexpected)
-                )
+                    "At least %d directories outside recommended areas (var/, pub/media/, pub/static/, generated/) are writable by the PHP-FPM user %s. Review file permissions.\n\nFirst found:\n  - %s",
+                    count($unexpected),
+                    $webUser->describe(),
+                    implode("\n  - ", array_slice($unexpected, 0, 5))
+                ),
+                $unexpected
             );
         }
     }
