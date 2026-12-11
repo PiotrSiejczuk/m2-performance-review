@@ -105,7 +105,8 @@ class OpCacheAnalyzer implements AnalyzerInterface
                 continue;
             }
 
-            $cur = (string)$directives[$key];
+            $cur = $this->normalizeDirective($key, $directives[$key]);
+            $recNormalized = $this->normalizeDirective($key, $recVal);
 
             // Skip deprecated directives based on PHP version
             if (PHP_VERSION_ID >= 70200 && $key === 'opcache.fast_shutdown') {
@@ -115,12 +116,14 @@ class OpCacheAnalyzer implements AnalyzerInterface
                 continue;
             }
 
-            // Normalize Memory Strings
-            if (in_array($key, ['opcache.memory_consumption', 'opcache.interned_strings_buffer'])) {
-                $cur = preg_replace('/\D+/', '', $cur);
+            // The JIT buffer is never used while the JIT itself is off
+            if ($key === 'opcache.jit_buffer_size'
+                && $this->normalizeDirective('opcache.jit', $directives['opcache.jit'] ?? '') === 'off'
+            ) {
+                continue;
             }
 
-            if ($cur !== $recVal) {
+            if ($cur !== $recNormalized) {
                 $mismatches[$key] = ['current' => $cur, 'recommend' => $recVal];
                 $actionableCommands[] = "echo '{$key}={$recVal}' >> /etc/php/*/fpm/conf.d/10-opcache.ini";
             }
@@ -165,6 +168,43 @@ class OpCacheAnalyzer implements AnalyzerInterface
         // Rest of the analysis remains the same
         $this->checkMaxAcceleratedFiles($directives);
         $this->checkMemoryUsage();
+    }
+
+    /**
+     * opcache_get_configuration() reports booleans as bool, memory_consumption in bytes,
+     * max_wasted_percentage as a fraction and optimization_level as an int; the
+     * recommendations use php.ini notation. Compare both in php.ini units.
+     */
+    private function normalizeDirective(string $key, mixed $value): string
+    {
+        if (is_bool($value) === true) {
+            return $value === true ? '1' : '0';
+        }
+
+        $text = trim((string)$value);
+
+        if ($key === 'opcache.memory_consumption' || $key === 'opcache.interned_strings_buffer') {
+            $number = (int)preg_replace('/\D+/', '', $text);
+            return (string)($number >= 1048576 ? intdiv($number, 1048576) : $number);
+        }
+
+        if ($key === 'opcache.max_wasted_percentage' && is_numeric($text) === true
+            && (float)$text > 0 && (float)$text < 1
+        ) {
+            return (string)(int)round((float)$text * 100);
+        }
+
+        if ($key === 'opcache.optimization_level') {
+            return str_starts_with(strtolower($text), '0x') === true
+                ? (string)hexdec(substr($text, 2))
+                : (string)(int)$text;
+        }
+
+        if ($key === 'opcache.jit') {
+            return in_array(strtolower($text), ['off', 'disable', '0', ''], true) === true ? 'off' : $text;
+        }
+
+        return $text;
     }
 
     private function getRecommendedSettings(): array
@@ -315,12 +355,25 @@ class OpCacheAnalyzer implements AnalyzerInterface
             'net.ipv4.tcp_window_scaling' => '1',
         ];
 
+        // For these the recommendation is a floor: a higher current value is better, not a misconfiguration
+        $minimumValues = ['net.core.somaxconn', 'net.core.netdev_max_backlog'];
+
         $misconfigurations = [];
         $commands = [];
 
         foreach ($sysctlRecommendations as $key => $recVal) {
             $current = $sysctlValues[$key] ?? null;
-            if ($current !== null && $current !== $recVal) {
+            if ($current === null) {
+                continue;
+            }
+            // ip_local_port_range is tab-separated in sysctl output
+            $current = preg_replace('/\s+/', ' ', $current) ?? $current;
+            if (in_array($key, $minimumValues, true) === true && is_numeric($current) === true
+                && (int)$current >= (int)$recVal
+            ) {
+                continue;
+            }
+            if ($current !== $recVal) {
                 $misconfigurations[] = "$key: current=$current, recommended=$recVal";
                 $commands[] = "echo '$key = $recVal' >> /etc/sysctl.d/99-magento.conf";
             }
@@ -341,7 +394,7 @@ class OpCacheAnalyzer implements AnalyzerInterface
                 Recommendation::PRIORITY_MEDIUM,
                 $detail,
                 'Key optimizations: tcp_congestion_control=bbr uses Google\'s BBR algorithm for 25% better throughput. ' .
-                'somaxconn=1024 allows more pending connections preventing "connection refused" errors under load. ' .
+                'somaxconn of at least 1024 allows more pending connections preventing "connection refused" errors under load. ' .
                 'tcp_tw_reuse=1 enables faster connection recycling. tcp_fin_timeout=15 reduces TIME_WAIT duration. ' .
                 'These settings optimize for high-traffic e-commerce workloads with many concurrent connections.'
             );

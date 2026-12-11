@@ -52,9 +52,6 @@ class FrontendAnalyzer implements AnalyzerInterface
             $this->analyzeCachingConfiguration();
         }
 
-        // Check for Lazy Loading
-        $this->analyzeLazyLoading();
-
         // Check for Problematic Layout Practices
         $this->analyzeLayoutPractices();
 
@@ -297,22 +294,6 @@ class FrontendAnalyzer implements AnalyzerInterface
                 'Varnish or Fastly provides better performance than built-in FPC, especially for frontend delivery.',
                 'Built-in FPC still hits PHP/MySQL. Varnish serves from memory at edge, reducing TTFB from 200-500ms to 10-50ms. ' .
                 'Fastly adds global CDN distribution. Both handle thousands of concurrent requests vs hundreds with built-in FPC.'
-            );
-        }
-    }
-
-    private function analyzeLazyLoading(): void
-    {
-        $lazyLoading = $this->getConfigValue('cms/pagebuilder/lazy_loading');
-        if ($lazyLoading !== '1') {
-            $priority = $this->isInDeveloperMode() ? Recommendation::PRIORITY_LOW : Recommendation::PRIORITY_MEDIUM;
-            $this->collector->add(
-                'frontend',
-                'Enable native lazy loading for images',
-                $priority,
-                'Modern browsers support native lazy loading which improves Largest Contentful Paint (LCP) scores.',
-                'Native lazy loading (loading="lazy") defers off-screen images until needed, reducing initial payload by 50-80%. ' .
-                'Improves LCP by prioritizing visible content. Supported by 95%+ of browsers. Fallback: Intersection Observer polyfill.'
             );
         }
     }

@@ -202,7 +202,8 @@ class APIRateLimitingAnalyzer implements AnalyzerInterface
             }
         }
 
-        if (!$hasCloudflare) {
+        // Fastly (edge rate limiting / Next-Gen WAF) is a CDN-level control as well
+        if (!$hasCloudflare && \M2Performance\Service\StoreContext::forRoot($this->magentoRoot)->isFastly() === false) {
             $this->collector->add(
                 'api-security',
                 'Consider CDN-level rate limiting',

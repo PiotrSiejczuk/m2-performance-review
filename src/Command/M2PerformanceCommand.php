@@ -389,8 +389,8 @@ class M2PerformanceCommand extends Command
 
             $details = $recommendation->getDetails();
 
-            // Handle file lists in details
-            if ($recommendation->hasFiles()) {
+            // Handle file lists in details (some analyzers already add their own hint)
+            if ($recommendation->hasFiles() && str_contains($details, 'available with --export') === false) {
                 $fileCount = count($recommendation->getFiles());
                 $details .= sprintf("\n\n💡 Full list of %d files available with --export", $fileCount);
             }
@@ -507,7 +507,7 @@ class M2PerformanceCommand extends Command
             return $result;
         }, $recommendations);
 
-        $filename = 'm2_performance_report_' . date('Y-m-d_H-i-s') . '.' . $format;
+        $filename = 'm2_performance_report_' . date('Y-m-d_H-i-s') . '.' . ($format === 'markdown' ? 'md' : $format);
 
         switch ($format) {
             case 'json':
@@ -521,9 +521,9 @@ class M2PerformanceCommand extends Command
                     fputcsv($fp, [
                         $row['area'],
                         $row['priority_label'],
-                        $row['title'],
-                        $row['details'],
-                        $row['explanation'] ?? '',
+                        $this->stripEmoji($row['title']),
+                        $this->stripEmoji($row['details']),
+                        $this->stripEmoji($row['explanation'] ?? ''),
                         isset($row['affected_files']) ? implode('; ', $row['affected_files']) : ''
                     ], ',', '"', '\\');
                 }
@@ -560,6 +560,21 @@ class M2PerformanceCommand extends Command
         $output->writeln('<info>Results exported to: ' . $filename . '</info>');
 
         return true;
+    }
+
+    /**
+     * Emoji (and their variation selectors / joiners) become mojibake in
+     * spreadsheet tools that open CSV as a legacy code page (GitHub issue #16).
+     */
+    private function stripEmoji(string $text): string
+    {
+        $stripped = preg_replace(
+            '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{2300}-\x{23FF}\x{FE0F}\x{200D}][ \t]?/u',
+            '',
+            $text
+        );
+
+        return $stripped ?? $text;
     }
 
     private function generateMarkdownReport(array $data): string
