@@ -1,7 +1,7 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.4.2
-v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
+## Current Status: v1.0.4.3
+v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
 `.m2perf.json` configuration, StaticCodeAnalyzer, Hyvä / Fastly / Valkey / Adobe Commerce Cloud awareness,
 plus a full validation pass of every command in Developer and Production mode.
 
@@ -51,8 +51,8 @@ Make every finding trustworthy and every score meaningful.
 - **Terminal UX**: wrapped table columns, compact mode for CI logs
 - **False-positive sweep** across analyzers using the Phase 0 fixtures (e.g. config precedence,
   multi-website base URLs, Cloud-managed settings). Open sources found in the v1.0.4.2 real-store run:
-  OPcache checks read the CLI SAPI instead of PHP-FPM; file-permission checks read the CLI user (#8 - fixed,
-  unreleased, see CHANGELOG); Nginx-based checks
+  OPcache checks read the CLI SAPI instead of PHP-FPM; file-permission checks read the CLI user (#8 - fixed
+  in v1.0.4.3); Nginx-based checks
   (rate limiting, HSTS, security headers) report "missing" when the web server runs in another container or
   behind a CDN; the sensitive-files check counts files outside the `pub/` docroot; generic checklist items
   (API user restrictions, OAuth review, SSL) are rated High
@@ -96,6 +96,9 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.4.3
+✅ **Signal quality**: file-permission checks evaluated for the PHP-FPM user (auto-detected, `--php-user`, `"php_user"`), POSIX ACL aware; skipped with a notice when running as root without a known PHP-FPM user (#8)
 
 ### v1.0.4.2
 ✅ **Signal quality**: 5 false-positive findings removed (42 to 37 on a real store) and noise cut in the OPcache and kernel checks (OPcache units, kernel minimums, `string|int` params, cache wrappers, lazy loading, Fastly-aware CDN rate limiting)

@@ -52,7 +52,7 @@ m2-performance-review/
 │   │   ├── SarifExporter.php              # NEW 1.0.4: SARIF 2.1.0 export
 │   │   ├── StoreContext.php               # NEW 1.0.4: Hyvä/Fastly/mode/base URL/Redis detection
 │   │   ├── ToolConfigLoader.php           # NEW 1.0.4: .m2perf.json loader
-│   │   ├── WebServerUser.php              # Unreleased: PHP-FPM user + permission evaluation (#8)
+│   │   ├── WebServerUser.php              # NEW 1.0.4.3: PHP-FPM user + permission evaluation (#8)
 │   │   ├── AIRecommendationEngine.php     # AI / rule-based action plan
 │   │   ├── BenchmarkRunner.php            # Benchmark execution
 │   │   ├── CacheMetricsService.php        # Varnish/Redis metrics
