@@ -160,6 +160,9 @@ php -d phar.readonly=0 build-phar.php   # -> bin/m2-performance.phar (+ .sha256)
 
 # Non-interactive run on a developer machine (developer-mode aware)
 ./m2-performance.phar review --allow-dev-mode -n
+
+# File-permission checks for a given PHP-FPM user (default: auto-detected)
+./m2-performance.phar review --php-user=www-data
 ```
 
 ### Real-time Monitoring
@@ -282,9 +285,12 @@ Auto-discovered in the Magento root or current directory, or passed with `--conf
   "analyzers": { "disabled": ["uptime"] },
   "profiles": { "pre-release": ["config", "cache", "redis", "database", "static-code"] },
   "scoring": { "high_weight": 10, "medium_weight": 4, "low_weight": 1 },
-  "thresholds": { "min_score": 70 }
+  "thresholds": { "min_score": 70 },
+  "php_user": "www-data"
 }
 ```
+
+`php_user` is the account PHP-FPM runs as; file-permission checks are evaluated for it (same as `--php-user`). Without it the tool reads it from running php-fpm workers or the pool configuration. If neither works and the tool runs as root, the permission checks are skipped rather than reporting root's view.
 
 ## 🔁 Baselines & CI/CD Integration
 

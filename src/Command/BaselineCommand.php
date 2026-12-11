@@ -36,6 +36,7 @@ class BaselineCommand extends Command
             ->addOption('magento-root', null, InputOption::VALUE_REQUIRED, 'Path to Magento root', getcwd())
             ->addOption('profile', null, InputOption::VALUE_REQUIRED, 'Analysis profile (basic, full, security)', 'full')
             ->addOption('config', null, InputOption::VALUE_REQUIRED, 'Path to .m2perf.json configuration file')
+            ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
             ->addOption(
                 'allow-dev-mode',
                 null,
@@ -79,6 +80,8 @@ class BaselineCommand extends Command
             StoreContext::forRoot($magentoRoot)->getMagentoMode(),
             $input->getOption('allow-dev-mode') === true
         );
+        $phpUserOption = $input->getOption('php-user');
+        $runner->configurePhpUser(is_string($phpUserOption) === true ? $phpUserOption : null);
         $recommendations = $runner->run((string)$input->getOption('profile'), null, true);
         $serialized = $runner->toArray($recommendations);
         $score = $runner->computeScore($recommendations);

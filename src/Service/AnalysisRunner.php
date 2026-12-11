@@ -56,6 +56,7 @@ class AnalysisRunner
         $this->collector = new RecommendationCollector();
         $this->toolConfig = $toolConfig;
         $this->initializeAnalyzers();
+        $this->configurePhpUser(null);
     }
 
     private function initializeAnalyzers(): void
@@ -138,6 +139,21 @@ class AnalysisRunner
             }
             if (method_exists($analyzer, 'setMagentoMode') === true) {
                 $analyzer->setMagentoMode($magentoMode);
+            }
+        }
+    }
+
+    /**
+     * PHP-FPM user for file-permission checks: the CLI value wins over "php_user"
+     * in .m2perf.json; with neither, the analyzer auto-detects it.
+     */
+    public function configurePhpUser(?string $cliValue): void
+    {
+        $phpUser = $cliValue !== null && trim($cliValue) !== '' ? trim($cliValue) : $this->toolConfig?->getPhpUser();
+
+        foreach ($this->allAvailableAnalyzers as $analyzer) {
+            if (method_exists($analyzer, 'setPhpUser') === true) {
+                $analyzer->setPhpUser($phpUser);
             }
         }
     }

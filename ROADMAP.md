@@ -51,7 +51,8 @@ Make every finding trustworthy and every score meaningful.
 - **Terminal UX**: wrapped table columns, compact mode for CI logs
 - **False-positive sweep** across analyzers using the Phase 0 fixtures (e.g. config precedence,
   multi-website base URLs, Cloud-managed settings). Open sources found in the v1.0.4.2 real-store run:
-  OPcache and file-permission checks read the CLI SAPI / CLI user instead of PHP-FPM (#8); Nginx-based checks
+  OPcache checks read the CLI SAPI instead of PHP-FPM; file-permission checks read the CLI user (#8 - fixed,
+  unreleased, see CHANGELOG); Nginx-based checks
   (rate limiting, HSTS, security headers) report "missing" when the web server runs in another container or
   behind a CDN; the sensitive-files check counts files outside the `pub/` docroot; generic checklist items
   (API user restrictions, OAuth review, SSL) are rated High
