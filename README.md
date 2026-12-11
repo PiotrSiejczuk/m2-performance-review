@@ -1,4 +1,4 @@
-# Magento 2 Performance Review Tool v1.0.4.3
+# Magento 2 Performance Review Tool v1.0.4.4
 
 <div align="center">
 
@@ -57,6 +57,8 @@ A comprehensive performance analysis and optimization tool for Magento 2 and Ado
 
 ## 🆕 What's New in v1.0.4
 
+> **v1.0.4.4:** `self-update` no longer reports "failed!" after a successful update. Updating from v1.0.4 - v1.0.4.3 still shows that message once (the old binary runs the update); check the result with `--version`. See [CHANGELOG](CHANGELOG.md).
+>
 > **v1.0.4.3:** file-permission checks are evaluated for the PHP-FPM user instead of the user running the tool (auto-detected, or set with `--php-user` / `"php_user"` in `.m2perf.json`). See [CHANGELOG](CHANGELOG.md).
 >
 > **v1.0.4.2:** fewer false positives (OPcache units, kernel minimums, `string|int` parameters, cache wrappers, lazy loading, CDN rate limiting with Fastly), cleaner terminal/HTML/CSV output and a PHP 8.1-safe build. See [CHANGELOG](CHANGELOG.md).
@@ -120,8 +122,8 @@ A comprehensive performance analysis and optimization tool for Magento 2 and Ado
 ### Option 1: Download Pre-built PHAR (Recommended)
 ```bash
 # Download the release PHAR and its checksum
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.3/m2-performance.phar
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.3/m2-performance.phar.sha256
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.4/m2-performance.phar
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.4/m2-performance.phar.sha256
 
 # Verify integrity
 sha256sum -c m2-performance.phar.sha256
@@ -182,6 +184,8 @@ php -d phar.readonly=0 build-phar.php   # -> bin/m2-performance.phar (+ .sha256)
 ./m2-performance.phar self-update           # Update (SHA-256 verified)
 ./m2-performance.phar self-update --rollback
 ```
+
+Releases ship the PHAR and its `.sha256` as assets. `self-update` verifies the checksum before installing and keeps the previous version as `m2-performance.phar.backup` for `--rollback`.
 
 ## 🤖 MCP Server for AI Coding Agents
 

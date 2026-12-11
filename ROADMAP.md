@@ -1,7 +1,7 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.4.3
-v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
+## Current Status: v1.0.4.4
+v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user; v1.0.4.4: self-update exit status): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
 `.m2perf.json` configuration, StaticCodeAnalyzer, Hyvä / Fastly / Valkey / Adobe Commerce Cloud awareness,
 plus a full validation pass of every command in Developer and Production mode.
 
@@ -24,14 +24,17 @@ Without automated builds and tests every analyzer change risks silent regression
 pass found 20+ defects that only manual end-to-end runs revealed).
 
 - **CI pipeline (GitHub Actions)**: lint, PHPStan, PHPUnit, PHAR build on every PR
-- **Release automation**: attach `m2-performance.phar` + `m2-performance.phar.sha256` as release assets
-  (self-update already prefers release assets and verifies SHA-256)
+- **Release automation**: build and attach `m2-performance.phar` + `m2-performance.phar.sha256` from CI on tag
+  (attached by hand for v1.0.4.1 onwards; self-update prefers release assets and verifies SHA-256)
 - **Unit test suite**: AnalysisRunner, BaselineManager, StoreContext, EnhancedConfigLoader precedence,
   fix-script generators (bash `-n` + shellcheck on generated output)
 - **Fixture Magento roots**: Luma/on-prem + Varnish, Hyvä + Fastly, Adobe Commerce Cloud (L2 cache), Valkey 2.4.8
   (the v1.0.4 Varnish crash slipped through because only a Fastly store was in the matrix)
-- **End-to-end smoke matrix**: every command x Developer/Production mode (the 1.0.4 manual matrix, automated)
-- **Cleanup**: retire remaining legacy paths (static HTML generator in `generate`, duplicated update-check logic)
+- **End-to-end smoke matrix**: every command x Developer/Production mode (the 1.0.4 manual matrix, automated),
+  including a real `self-update` + `--rollback` (the "failed!" exit status fixed in v1.0.4.4 shipped because only
+  `--check` was exercised)
+- **Cleanup**: retire remaining legacy paths (static HTML generator in `generate`, duplicated update-check logic,
+  the unused `SecurityCommandGenerator` with its `chown www-data` / `chmod 600 root:root` advice)
 
 **Gate:** CI green on all fixture stacks; zero known false positives on the "clean" fixture.
 
@@ -96,6 +99,9 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.4.4
+✅ **Self-update**: exit code 0 and success message after an update (reported "failed!" since v1.0.4); PHAR + checksum attached as release assets for v1.0.4.1 - v1.0.4.4
 
 ### v1.0.4.3
 ✅ **Signal quality**: file-permission checks evaluated for the PHP-FPM user (auto-detected, `--php-user`, `"php_user"`), POSIX ACL aware; skipped with a notice when running as root without a known PHP-FPM user (#8)

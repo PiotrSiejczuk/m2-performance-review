@@ -136,8 +136,8 @@ class SelfUpdateCommand extends Command
             }
             $output->writeln(' <info>OK</info>');
             
-            // Clean up
-            unlink($tempFile);
+            // No temp-file cleanup here: replaceFile() has already moved (Unix) or removed (Windows)
+            // it. Unlinking it again threw, so every successful update ended in "failed!" with exit 1.
             
             // Save update check timestamp
             $this->saveUpdateCheckTimestamp();

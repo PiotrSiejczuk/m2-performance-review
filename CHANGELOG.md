@@ -5,6 +5,24 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4.4] - 2026-12-11
+
+Self-update fix for v1.0.4.x.
+
+### Fixed
+- **`self-update` reported "failed!" after a successful update** - on Linux and macOS the new PHAR was installed,
+  then the command tried to delete the download it had just moved into place (`unlink(/tmp/m2-performance-<id>.phar):
+  No such file or directory`), printed `failed!` and exited with code 1. The success message, the update-check
+  timestamp and the changelog output were skipped. Present since v1.0.4; `--check` and `--rollback` were not affected.
+  - Updating from v1.0.4 - v1.0.4.3 still shows the message once, because the old binary performs the update. The
+    update itself succeeds: confirm with `./m2-performance.phar --version`.
+
+### Technical Improvements
+- Release assets: the v1.0.4.1 - v1.0.4.4 releases ship `m2-performance.phar` and `m2-performance.phar.sha256`, so
+  `self-update` downloads the release asset and verifies its checksum (the raw tagged file remains the fallback).
+- Validation: a real update from a fixed build to the published release, followed by `--rollback`, on PHP 8.1 and
+  8.4 - exit code 0, success message shown, backup kept for rollback, no temporary files left behind.
+
 ## [1.0.4.3] - 2026-12-11
 
 Permission-check fix for v1.0.4.x. The security checklist now evaluates file permissions for the account

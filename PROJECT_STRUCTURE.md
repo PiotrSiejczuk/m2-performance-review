@@ -32,7 +32,7 @@ m2-performance-review/
 │   │   ├── CacheMonitorCommand.php        # Real-time cache metrics
 │   │   ├── GenerateCommand.php            # Infra / report / action-plan generation
 │   │   ├── MonitorCommand.php             # Web dashboard (requires ReactPHP)
-│   │   └── SelfUpdateCommand.php          # Self-update with SHA-256 verification
+│   │   └── SelfUpdateCommand.php          # Self-update with SHA-256 verification + rollback (exit status fixed 1.0.4.4)
 │   │
 │   ├── Contract/
 │   │   └── AnalyzerInterface.php          # Analyzer contract
@@ -67,7 +67,7 @@ m2-performance-review/
 │   │   ├── ConfigCommandGenerator.php     # fix_magento_config_*.sh
 │   │   ├── DatabaseCommandGenerator.php   # fix_database_issues_*.sh
 │   │   ├── FrontendCommandGenerator.php   # fix_frontend_performance_*.sh
-│   │   ├── SecurityCommandGenerator.php   # Security hardening snippets
+│   │   ├── SecurityCommandGenerator.php   # Security hardening snippets (not wired into --generate-fix; cleanup in ROADMAP Phase 0)
 │   │   ├── SystemCommandGenerator.php     # fix_system_config_*.sh
 │   │   └── VarnishCommandGenerator.php    # fix_varnish_config_*.sh
 │   │
