@@ -99,9 +99,10 @@ class StaticCodeAnalyzer implements AnalyzerInterface
         array &$typeMismatch
     ): void {
         $relative = $this->relative($file);
+        $source = implode("\n", $lines);
         // An Exception's int $code is legitimate, not a VARCHAR key.
         $isExceptionClass = preg_match('/\bException\b/', $relative) === 1
-            || preg_match('/\bextends\s+[A-Za-z_\\\\]*Exception\b/', implode("\n", $lines)) === 1;
+            || preg_match('/\bextends\s+[A-Za-z_\\\\]*Exception\b/', $source) === 1;
         $loopDepth = 0;
         $loopBraceStack = [];
         $braceDepth = 0;
@@ -146,6 +147,7 @@ class StaticCodeAnalyzer implements AnalyzerInterface
             // flag when there is no 3rd (lifetime) argument at all.
             if (preg_match('/->\s*save\s*\(/', $line) === 1
                 && preg_match('/(cache|Cache|_cache)\b/', $line) === 1
+                && $this->isProjectCacheWrapperCall($line, $source) === false
             ) {
                 if ($this->saveCallLacksLifetime($line) === true) {
                     $saveNoTtl[] = ['file' => $relative, 'line' => $lineNo, 'code' => trim($rawLine)];
@@ -155,7 +157,8 @@ class StaticCodeAnalyzer implements AnalyzerInterface
             // int-typed parameter with a string-keyed name (index bypass)
             if ($isExceptionClass === false) {
                 foreach (self::STRING_KEYED_PARAMS as $paramName) {
-                    if (preg_match('/\bint\s+\$' . preg_quote($paramName, '/') . '\b/', $rawLine) === 1) {
+                    // (?<!...) skips union types such as string|int $sku: the string branch keeps the index usable
+                    if (preg_match('/(?<![|\w\\\\])\??int\s+\$' . preg_quote($paramName, '/') . '\b/', $rawLine) === 1) {
                         $typeMismatch[] = [
                             'file' => $relative,
                             'line' => $lineNo,
@@ -224,6 +227,38 @@ class StaticCodeAnalyzer implements AnalyzerInterface
         // 0 commas => save($data) ; 1 => save($data,$id) ; both lack lifetime.
         // 2+ => save($data,$id,$lifetime,...) => has lifetime.
         return $topLevelCommas < 2;
+    }
+
+    /**
+     * A ->save() on a property typed as a project class (e.g. a StoreDetailCache wrapper)
+     * calls that class's own API, which owns its TTL policy. Calls on Magento cache APIs,
+     * and on receivers whose type cannot be resolved, are still checked.
+     */
+    private function isProjectCacheWrapperCall(string $line, string $source): bool
+    {
+        if (preg_match('/\$this->([A-Za-z_][A-Za-z0-9_]*)\s*->\s*save\s*\(/', $line, $call) !== 1) {
+            return false;
+        }
+
+        $declaration = '/(?:private|protected|public)\s+(?:readonly\s+)?\??([\\\\A-Za-z_][\\\\A-Za-z0-9_]*)\s+\$'
+            . preg_quote($call[1], '/') . '\b/';
+        if (preg_match($declaration, $source, $typeMatch) !== 1) {
+            return false;
+        }
+
+        $type = ltrim($typeMatch[1], '\\');
+        $parts = explode('\\', $type);
+        $shortName = end($parts);
+        if (str_contains($type, '\\') === false
+            && preg_match('/^use\s+([\\\\A-Za-z0-9_]+\\\\' . preg_quote($shortName, '/') . ')\s*;/m', $source, $use) === 1
+        ) {
+            $type = ltrim($use[1], '\\');
+        }
+
+        $isFrameworkCache = str_starts_with($type, 'Magento\\') === true
+            || in_array($shortName, ['CacheInterface', 'FrontendInterface', 'Zend_Cache_Core'], true) === true;
+
+        return $isFrameworkCache === false;
     }
 
     private function stripCommentsAndStrings(string $line): string

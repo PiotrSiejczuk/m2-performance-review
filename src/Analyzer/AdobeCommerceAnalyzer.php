@@ -103,26 +103,8 @@ class AdobeCommerceAnalyzer implements AnalyzerInterface
             }
         }
 
-        // 3) Check Page Builder usage
-        $pageBuilderEnabled = false;
-        if (file_exists($configPath)) {
-        $config = include $configPath;
-            if (!empty($config['modules']['Magento_PageBuilder'])) {
-            $pageBuilderEnabled = true;
-            }
-        }
-
-        if ($pageBuilderEnabled) {
-        $lazyLoadEnabled = $this->coreConfig['cms/pagebuilder/lazy_loading'] ?? null;
-            if ($lazyLoadEnabled !== '1') {
-            $this->collector->add(
-                'commerce',
-                'Enable Page Builder lazy loading',
-                Recommendation::PRIORITY_MEDIUM,
-                'Page Builder lazy loading can improve performance by deferring the loading of off-screen content.'
-            );
-            }
-        }
+        // 3) Page Builder lazy loading: no check. The former check read cms/pagebuilder/lazy_loading,
+        // which Magento does not define, so it fired on every store (GitHub issue #7).
 
         // 4) Check Content Staging
         $contentStagingEnabled = false;

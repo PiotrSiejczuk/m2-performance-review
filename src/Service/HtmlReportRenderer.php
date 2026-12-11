@@ -95,8 +95,14 @@ class HtmlReportRenderer
         foreach ($metadata as $key => $value) {
             if (is_scalar($value) === true) {
                 $out[(string)$key] = (string)$value;
+            } elseif (is_array($value) === true && $value === []) {
+                $out[(string)$key] = 'none';
+            } elseif (is_array($value) === true && array_is_list($value) === true
+                && count(array_filter($value, 'is_scalar')) === count($value)
+            ) {
+                $out[(string)$key] = "\n  - " . implode("\n  - ", array_map('strval', $value));
             } else {
-                $encoded = json_encode($value, JSON_UNESCAPED_SLASHES);
+                $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                 $out[(string)$key] = is_string($encoded) === true ? $encoded : '';
             }
         }

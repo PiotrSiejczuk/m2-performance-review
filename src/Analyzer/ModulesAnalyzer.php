@@ -101,7 +101,7 @@ class ModulesAnalyzer implements AnalyzerInterface
                 }
             }
 
-            $details .= "\n\n💡 Full list of " . count($disabledModules) . " disabled modules available with --export";
+            $details = rtrim($details) . "\n\n💡 Full list of " . count($disabledModules) . " disabled modules available with --export";
 
             $this->collector->addWithFiles(
                 'modules',

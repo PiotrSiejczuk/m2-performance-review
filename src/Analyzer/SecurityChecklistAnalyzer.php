@@ -282,7 +282,7 @@ class SecurityChecklistAnalyzer implements AnalyzerInterface
             }
 
             $details .= "\n⚠️  CRITICAL SECURITY RISK: These files are publicly accessible!\n";
-            $details .= "\n💡 Full list of %d files available with --export";
+            $details .= sprintf("\n💡 Full list of %d files available with --export", $fileCount);
 
             $this->collector->addWithFiles(
                 'security',

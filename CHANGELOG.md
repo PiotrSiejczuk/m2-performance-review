@@ -5,6 +5,46 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4.2] - 2026-12-11
+
+Signal-quality patch for v1.0.4.x. Removes false positives found by running the tool against a real
+Adobe Commerce 2.4.8 codebase (Hyvä, Fastly, ~157k PHP files) in Production and Developer mode, and fixes
+report formatting. On that store the full review went from 42 to 37 findings (5 false positives removed)
+and the OPcache finding from 15 to the 5 genuine deviations.
+
+### Fixed
+- **OPcache configuration check** - values from `opcache_get_configuration()` are now compared in php.ini
+  units: booleans (`current=` vs `0`), `memory_consumption` in bytes vs MB, `max_wasted_percentage` as a
+  fraction, `optimization_level` decimal vs hex (`2147401727` equals `0x7FFEBFFF`) and `opcache.jit=disable`
+  vs `off`. `jit_buffer_size` is skipped while the JIT is off.
+- **Kernel parameters** - `net.core.somaxconn` and `net.core.netdev_max_backlog` are treated as minimums
+  (a higher value such as `4096` is no longer reported against `1024`); the tab-separated
+  `ip_local_port_range` value no longer breaks table alignment.
+- **Static code: index-bypass check** - `string|int $sku` union parameters are no longer flagged (the string
+  branch keeps the index usable); `int $sku` and `?int $sourceCode` still are.
+- **Static code: cache TTL check** - `->save()` on a property typed as a project class (a cache wrapper that
+  sets its own TTL) is no longer flagged; Magento cache APIs and receivers of unknown type are still checked.
+- **Lazy-loading recommendations removed** ([#7](https://github.com/PiotrSiejczuk/m2-performance-review/issues/7)) -
+  "Enable native lazy loading for images" and "Enable Page Builder lazy loading" read
+  `cms/pagebuilder/lazy_loading`, a path Magento does not define, so they fired on every store. Magento 2.4.x
+  catalog templates and Hyvä already render `loading="lazy"`.
+- **CDN rate limiting** - no longer recommends Cloudflare when Fastly is detected.
+- **Terminal table** - the "Full list ... available with --export" hint is printed once per finding (was
+  twice); two hints showed a literal `%d` instead of the file count; no blank-line run in
+  "Remove disabled modules".
+- **HTML report** - metadata lists render as lists and unicode stays readable (was raw JSON with `\u2192`).
+- **CSV export** - emoji stripped from title, details and explanation so spreadsheet tools show clean text
+  ([#16](https://github.com/PiotrSiejczuk/m2-performance-review/issues/16)).
+- **Markdown export** - file extension is now `.md` (was `.markdown`).
+
+### Technical Improvements
+- Build: `composer.json` pins `config.platform.php` to `8.1.0`. There is no lock file, so a build on PHP 8.4
+  resolved `symfony/string` 7.x (requires PHP 8.2+), which would have broken the PHAR on PHP 8.1. The PHAR now
+  also bundles `symfony/process`, a declared dependency that was missing from previous archives.
+- Validation: every command in Developer and Production mode (31 cases each, including a Varnish / non-Fastly
+  fixture store and an MCP session), fixture controls proving both static-code checks still report true
+  positives, 20 generated fix scripts `bash -n` and ShellCheck clean, PHAR smoke-tested on PHP 8.1 and 8.4.
+
 ## [1.0.4.1] - 2026-11-22
 
 Hotfix release for v1.0.4. Upgrade recommended for every store that uses Varnish as Full Page Cache.

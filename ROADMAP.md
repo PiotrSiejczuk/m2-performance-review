@@ -1,7 +1,7 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.4.1
-v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
+## Current Status: v1.0.4.2
+v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
 `.m2perf.json` configuration, StaticCodeAnalyzer, Hyvä / Fastly / Valkey / Adobe Commerce Cloud awareness,
 plus a full validation pass of every command in Developer and Production mode.
 
@@ -50,7 +50,11 @@ Make every finding trustworthy and every score meaningful.
 - **Multiple export formats per run** (`--export=json,html,sarif`), input validation for `--priority`
 - **Terminal UX**: wrapped table columns, compact mode for CI logs
 - **False-positive sweep** across analyzers using the Phase 0 fixtures (e.g. config precedence,
-  multi-website base URLs, Cloud-managed settings)
+  multi-website base URLs, Cloud-managed settings). Open sources found in the v1.0.4.2 real-store run:
+  OPcache and file-permission checks read the CLI SAPI / CLI user instead of PHP-FPM (#8); Nginx-based checks
+  (rate limiting, HSTS, security headers) report "missing" when the web server runs in another container or
+  behind a CDN; the sensitive-files check counts files outside the `pub/` docroot; generic checklist items
+  (API user restrictions, OAuth review, SSL) are rated High
 
 **Gate:** fewer than 5% findings dismissed as false positives in real-store runs; otherwise pivot to
 fixing detection before adding new analyzers.
@@ -91,6 +95,11 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.4.2
+✅ **Signal quality**: 5 false-positive rules fixed or removed (OPcache units, kernel minimums, `string|int` params, cache wrappers, lazy loading, Fastly-aware CDN rate limiting)
+✅ **Output**: single export hint per finding, readable HTML metadata, emoji-free CSV, `.md` markdown export
+✅ **Build**: dependencies resolved for PHP 8.1 (`config.platform.php`)
 
 ### v1.0.4.1
 ✅ **Hotfix**: Varnish full page cache crash; release PHAR built from the tagged source

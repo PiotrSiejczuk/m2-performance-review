@@ -299,7 +299,7 @@ class CodebaseAnalyzer implements AnalyzerInterface
                 $details .= sprintf("  - ... and %d more\n", count($largeFiles) - 3);
             }
 
-            $details .= "\n💡 Full list of %d files available with --export";
+            $details .= sprintf("\n💡 Full list of %d files available with --export", count($largeFiles));
 
             $this->collector->addWithFiles(
                 'codebase',
