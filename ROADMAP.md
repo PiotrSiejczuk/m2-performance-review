@@ -1,7 +1,7 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.4.4
-v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user; v1.0.4.4: self-update exit status): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
+## Current Status: v1.0.4.5
+v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user; v1.0.4.4: self-update exit status; v1.0.4.5: HTML report branding and client logo): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
 `.m2perf.json` configuration, StaticCodeAnalyzer, Hyvä / Fastly / Valkey / Adobe Commerce Cloud awareness,
 plus a full validation pass of every command in Developer and Production mode.
 
@@ -99,6 +99,9 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.4.5
+✅ **HTML report branding**: tool logo (light/dark, icon-only below 480 px) and client logo - `--client-logo=<file>|none`, by default the storefront logo of the default store view (custom theme template, admin logo, layout `logo_file`)
 
 ### v1.0.4.4
 ✅ **Self-update**: exit code 0 and success message after an update (reported "failed!" since v1.0.4); PHAR + checksum attached as release assets for v1.0.4.1 - v1.0.4.4

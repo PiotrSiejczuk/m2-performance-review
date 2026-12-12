@@ -1,4 +1,4 @@
-# Magento 2 Performance Review Tool v1.0.4.4
+# Magento 2 Performance Review Tool v1.0.4.5
 
 <div align="center">
 
@@ -57,6 +57,8 @@ A comprehensive performance analysis and optimization tool for Magento 2 and Ado
 
 ## 🆕 What's New in v1.0.4
 
+> **v1.0.4.5:** the HTML report header shows the tool logo and the client's logo, taken from the store (theme or admin logo) or set with `--client-logo=<file>`. See [CHANGELOG](CHANGELOG.md).
+>
 > **v1.0.4.4:** `self-update` no longer reports "failed!" after a successful update. Updating from v1.0.4 - v1.0.4.3 still shows that message once (the old binary runs the update); check the result with `--version`. See [CHANGELOG](CHANGELOG.md).
 >
 > **v1.0.4.3:** file-permission checks are evaluated for the PHP-FPM user instead of the user running the tool (auto-detected, or set with `--php-user` / `"php_user"` in `.m2perf.json`). See [CHANGELOG](CHANGELOG.md).
@@ -122,8 +124,8 @@ A comprehensive performance analysis and optimization tool for Magento 2 and Ado
 ### Option 1: Download Pre-built PHAR (Recommended)
 ```bash
 # Download the release PHAR and its checksum
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.4/m2-performance.phar
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.4/m2-performance.phar.sha256
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.5/m2-performance.phar
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.5/m2-performance.phar.sha256
 
 # Verify integrity
 sha256sum -c m2-performance.phar.sha256

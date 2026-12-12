@@ -5,7 +5,9 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.4.5] - 2026-12-12
+
+HTML report branding and client logo.
 
 ### Added
 - **HTML report branding** - the report header shows the M2 Performance Review logo (inline SVG, so the report
@@ -15,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   like Magento renders it: a custom theme's `header/logo.phtml` that hard-codes a theme image, then the admin logo
   (`design/header/logo_src`, store -> website -> default, file in `pub/media/logo/`), then the theme's `logo_file`
   layout argument. Stock theme logos (Magento/*, Hyva/*) are never used. The CLI prints which logo was used.
+
+### Technical Improvements
+- Validation: auto-detection on a Hyvä store with a custom child theme (its template logo wins over the admin logo,
+  as on the storefront); each fallback (admin logo, layout `logo_file`, composer-installed theme, no logo) on a
+  fixture theme; missing, unsupported, fake and oversized files reported without stopping the export; PHP 8.1
+  without a database; header checked at 390 px and 1280 px in light and dark mode.
 
 ## [1.0.4.4] - 2026-12-11
 
