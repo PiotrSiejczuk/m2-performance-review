@@ -20,12 +20,14 @@ class HtmlReportRenderer
     /**
      * @param Recommendation[] $recommendations
      * @param array{score: float, grade: string}|null $score
+     * @param string|null $clientLogo data:image/... URI shown in the header (see ClientLogoResolver)
      */
     public function render(
         array $recommendations,
         ?string $baseSecureUrl = null,
         ?array $score = null,
-        ?string $toolVersion = null
+        ?string $toolVersion = null,
+        ?string $clientLogo = null
     ): string {
         $items = [];
         $areas = [];
@@ -59,6 +61,7 @@ class HtmlReportRenderer
             'baseUrl' => $baseSecureUrl,
             'score' => $score,
             'toolVersion' => $toolVersion,
+            'clientLogo' => $clientLogo !== null && str_starts_with($clientLogo, 'data:image/') ? $clientLogo : null,
             'counts' => $counts,
             'total' => count($items),
             'areas' => array_keys($areas),
@@ -126,6 +129,7 @@ class HtmlReportRenderer
   --chip:#eef0f4;--chip-active:#1f2430;--chip-active-fg:#ffffff;
   --high:#d23f31;--medium:#e8a000;--low:#0f9d58;--accent:#1a73e8;
   --code:#f1f3f6;
+  --brand-fg:#0f2437;--brand-sub:#0e7490;
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -133,14 +137,33 @@ class HtmlReportRenderer
     --chip:#232a33;--chip-active:#e6e8ee;--chip-active-fg:#111418;
     --high:#ff6b5e;--medium:#f2b53c;--low:#3ecf7c;--accent:#6aa9ff;
     --code:#0d1117;
+    --brand-fg:#f0f8ff;--brand-sub:#8cddec;
   }
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
   font:14px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 64px}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px 18px;margin-bottom:6px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;margin-bottom:6px}
 h1{font-size:20px;font-weight:650;margin:0}
+.report-brand{display:flex;align-items:center;gap:10px;color:var(--brand-fg)}
+.report-brand svg{display:block;height:auto}
+.report-brand .m2p-logo-full{width:min(100%,410px)}
+.report-brand .m2p-logo-icon{display:none;width:44px}
+.m2p-word{fill:currentColor}.m2p-sub{fill:var(--brand-sub)}
+.report-brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.client-brand{display:flex;align-items:center;gap:10px;flex:none}
+.client-brand[hidden]{display:none}
+.client-label{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;white-space:nowrap}
+.client-brand img{display:block;height:56px;width:auto;max-width:220px;object-fit:contain;
+  background:#fff;padding:8px 12px;border-radius:10px;border:1px solid var(--border)}
+@media (max-width:480px){
+  .report-brand .m2p-logo-full{display:none}
+  .report-brand .m2p-logo-icon{display:block}
+  .report-brand h1{position:static;width:auto;height:auto;clip:auto;white-space:normal;font-size:16px}
+  .client-label{display:none}
+  .client-brand img{height:40px;max-width:140px;padding:5px 8px}
+}
 .meta{color:var(--muted);font-size:12.5px}
 .meta a{color:var(--accent);text-decoration:none}
 .scoreband{display:flex;align-items:center;gap:10px;margin:10px 0 18px}
@@ -195,9 +218,16 @@ mark{background:color-mix(in srgb, var(--accent) 30%, transparent);color:inherit
 <body>
 <div class="wrap">
   <header>
-    <h1>Magento 2 Performance Report</h1>
-    <span class="meta" id="meta-line"></span>
+    <div class="report-brand">
+      <svg class="m2p-logo-full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 568 154" role="img" aria-labelledby="m2p-logo-title"><title id="m2p-logo-title">M2 Performance Review</title><defs><linearGradient id="m2p-logo-orbit" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7AF4FF"/><stop offset=".55" stop-color="#16B6DE"/><stop offset="1" stop-color="#8A83FF"/></linearGradient></defs><g transform="translate(78 77)"><circle r="57" fill="#10253A" stroke="#29445E" stroke-width="2"/><path d="M-58 18 A61 61 0 0 1 53 -31" fill="none" stroke="url(#m2p-logo-orbit)" stroke-width="5" stroke-linecap="round"/><path d="M-53 31 A61 61 0 0 0 58 -17" fill="none" stroke="#6176CE" stroke-width="2" opacity=".8"/><path d="M-46 19 H-28 L-13 3 L0 12 L18 -17 L39 -29" fill="none" stroke="#69E5F3" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="39" cy="-29" r="6" fill="#5DE8B2" stroke="#ECFFFC" stroke-width="2"/><path d="M-67 0 H-61 M61 0 H67 M0 -67 V-61 M0 61 V67" stroke="#85CFEA" stroke-width="2"/></g><g font-family="'Segoe UI',Arial,sans-serif"><text class="m2p-word" x="170" y="94" font-size="72" font-weight="800" letter-spacing="-4" textLength="102" lengthAdjust="spacingAndGlyphs">M2</text><path d="M298 36 V119" stroke="#45D9F0" stroke-width="2" opacity=".55"/><text class="m2p-word" x="318" y="74" font-size="31" font-weight="700" letter-spacing="1" textLength="238" lengthAdjust="spacingAndGlyphs">PERFORMANCE</text><text class="m2p-sub" x="320" y="109" font-size="24" font-weight="600" letter-spacing="4" textLength="110" lengthAdjust="spacingAndGlyphs">REVIEW</text></g></svg>
+      <svg class="m2p-logo-icon" xmlns="http://www.w3.org/2000/svg" viewBox="9 8 138 138" aria-hidden="true"><defs><linearGradient id="m2p-icon-orbit" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7AF4FF"/><stop offset=".55" stop-color="#16B6DE"/><stop offset="1" stop-color="#8A83FF"/></linearGradient></defs><g transform="translate(78 77)"><circle r="57" fill="#10253A" stroke="#29445E" stroke-width="2"/><path d="M-58 18 A61 61 0 0 1 53 -31" fill="none" stroke="url(#m2p-icon-orbit)" stroke-width="6" stroke-linecap="round"/><path d="M-46 19 H-28 L-13 3 L0 12 L18 -17 L39 -29" fill="none" stroke="#69E5F3" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="39" cy="-29" r="8" fill="#5DE8B2" stroke="#ECFFFC" stroke-width="2"/></g></svg>
+      <h1>Magento 2 Performance Report</h1>
+    </div>
+    <div class="client-brand" id="client-brand" hidden>
+      <span class="client-label">Prepared for</span>
+    </div>
   </header>
+  <div class="meta" id="meta-line"></div>
   <div class="scoreband" id="scoreband"></div>
 
   <div class="toolbar">
@@ -242,6 +272,15 @@ mark{background:color-mix(in srgb, var(--accent) 30%, transparent);color:inherit
   metaBits.push('Generated ' + esc(data.generatedAt));
   if (data.toolVersion) { metaBits.push('Tool v' + esc(data.toolVersion)); }
   document.getElementById('meta-line').innerHTML = metaBits.join(' · ');
+
+  if (typeof data.clientLogo === 'string' && data.clientLogo.indexOf('data:image/') === 0) {
+    const logo = document.createElement('img');
+    logo.src = data.clientLogo;
+    logo.alt = 'Client logo';
+    const box = document.getElementById('client-brand');
+    box.appendChild(logo);
+    box.hidden = false;
+  }
 
   if (data.score) {
     const g = String(data.score.grade || '?').charAt(0);

@@ -272,6 +272,13 @@ One format per run; files are written as `m2_performance_report_<timestamp>.<ext
 ./m2-performance.phar review --export=sarif     # GitHub Code Scanning
 ```
 
+The HTML report header shows the tool logo and, on the right, the client's logo ("Prepared for"). By default that is the logo the storefront shows on the default store view: a custom theme's `header/logo.phtml` that hard-codes a theme image wins, then the admin logo (Content > Design > Configuration, `design/header/logo_src`), then the theme's `logo_file` layout argument. Logos of stock themes (Magento/*, Hyva/*) are skipped. The image is embedded, so the report stays a single offline file.
+
+```bash
+./m2-performance.phar review --export=html --client-logo=./client-logo.svg  # svg, png, jpg, gif or webp, up to 1 MB
+./m2-performance.phar review --export=html --client-logo=none               # no client logo
+```
+
 ## 🎯 Analysis Profiles
 
 ```bash

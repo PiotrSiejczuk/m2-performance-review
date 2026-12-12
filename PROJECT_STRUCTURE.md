@@ -47,6 +47,7 @@ m2-performance-review/
 │   ├── Service/
 │   │   ├── AnalysisRunner.php             # NEW 1.0.4: single orchestration path (review, baseline, mcp)
 │   │   ├── BaselineManager.php            # NEW 1.0.4: baseline storage + comparison
+│   │   ├── ClientLogoResolver.php         # Unreleased: client logo for the HTML report (option, theme, admin config)
 │   │   ├── HtmlReportRenderer.php         # NEW 1.0.4: interactive single-file HTML report
 │   │   ├── SafeExec.php                   # NEW 1.0.4: external commands with timeouts
 │   │   ├── SarifExporter.php              # NEW 1.0.4: SARIF 2.1.0 export
