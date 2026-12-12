@@ -4,6 +4,7 @@ namespace M2Performance\Command;
 use M2Performance\Model\Recommendation;
 use M2Performance\Service\AnalysisRunner;
 use M2Performance\Service\BaselineManager;
+use M2Performance\Service\ClientLogoResolver;
 use M2Performance\Service\ConfigCommandGenerator;
 use M2Performance\Service\DatabaseCommandGenerator;
 use M2Performance\Service\EnhancedConfigLoader;
@@ -59,6 +60,7 @@ class M2PerformanceCommand extends Command
     private ?AnalysisRunner $runner = null;
     private ?ToolConfigLoader $toolConfig = null;
     private ?string $phpUser = null;
+    private ?string $clientLogo = null;
     /** @var Recommendation[] Unfiltered results of the last run (score, baseline, dashboard). */
     private array $lastRecommendations = [];
     private array $analyzerTimings = [];
@@ -94,6 +96,7 @@ class M2PerformanceCommand extends Command
             ->addOption('compare-to', null, InputOption::VALUE_REQUIRED, 'Compare results against a saved baseline (see baseline command)')
             ->addOption('config', null, InputOption::VALUE_REQUIRED, 'Path to .m2perf.json tool configuration file')
             ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
+            ->addOption('client-logo', null, InputOption::VALUE_REQUIRED, 'Client logo for the HTML report: svg/png/jpg/gif/webp file, or "none" (default: the store logo)')
             ->addOption('continue-on-error', null, InputOption::VALUE_NONE, 'Continue analysis when an individual analyzer fails (CI/CD friendly)');
     }
 
@@ -130,6 +133,8 @@ class M2PerformanceCommand extends Command
         );
         $phpUserOption = $input->getOption('php-user');
         $this->phpUser = is_string($phpUserOption) === true ? $phpUserOption : null;
+        $clientLogoOption = $input->getOption('client-logo');
+        $this->clientLogo = is_string($clientLogoOption) === true ? $clientLogoOption : null;
         $this->runner = $this->createRunner();
 
         $selected = $this->resolveSelectedAnalyzers($profile, $input->getOption('areas'));
@@ -537,12 +542,22 @@ class M2PerformanceCommand extends Command
 
             case 'html':
                 $score = $this->runner->computeScore($this->lastRecommendations);
+                $clientLogo = null;
+                try {
+                    $clientLogo = (new ClientLogoResolver($this->magentoRoot))->resolve($this->clientLogo);
+                    $output->writeln($clientLogo !== null
+                        ? '<comment>Client logo: ' . $clientLogo['source'] . '</comment>'
+                        : '<comment>Client logo: none' . ($this->clientLogo === null ? ' found (set one with --client-logo=<file>)' : '') . '</comment>');
+                } catch (\InvalidArgumentException $e) {
+                    $output->writeln('<error>Client logo not used: ' . $e->getMessage() . '</error>');
+                }
                 $renderer = new HtmlReportRenderer();
                 file_put_contents($filename, $renderer->render(
                     array_values($recommendations),
                     StoreContext::forRoot($this->magentoRoot)->getBaseSecureUrl(),
                     ['score' => $score['score'], 'grade' => $score['grade']],
-                    ToolVersion::VERSION
+                    ToolVersion::VERSION,
+                    $clientLogo['dataUri'] ?? null
                 ));
                 break;
 
