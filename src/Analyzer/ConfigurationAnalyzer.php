@@ -33,6 +33,57 @@ class ConfigurationAnalyzer implements AnalyzerInterface
         $this->checkAsyncEmailSending();
         $this->checkAsyncGridIndexing();
         $this->analyzeConfig();
+        $this->checkSandboxSettingsOnLiveStore();
+    }
+
+    /**
+     * Payment sandbox / debug and dev/debug switches left on in production mode: debug logging writes
+     * request payloads to disk (I/O and data exposure), sandbox mode silently breaks live payments.
+     * Closed value lists only. Values are never printed, only the config path.
+     */
+    private function checkSandboxSettingsOnLiveStore(): void
+    {
+        if ($this->getMagentoMode() !== 'production') {
+            return;
+        }
+
+        $isOn = static fn(mixed $value): bool => in_array(strtolower(trim((string)$value)), ['1', 'true', 'yes', 'on'], true);
+        $found = [];
+        foreach ($this->coreConfig as $path => $value) {
+            $path = (string)$path;
+            if ((preg_match('#^payment/[^/]+/(?:debug|sandbox|test_?mode)$#', $path) === 1 && $isOn($value) === true)
+                || (preg_match('#^payment/[^/]+/(?:environment|mode)$#', $path) === 1
+                    && in_array(strtolower(trim((string)$value)), ['sandbox', 'test', 'development'], true) === true)
+                || (str_starts_with($path, 'dev/debug/') === true && $isOn($value) === true)
+            ) {
+                $found[] = $path;
+            }
+        }
+        if (count($found) === 0) {
+            return;
+        }
+        sort($found);
+
+        $host = (string)parse_url((string)StoreContext::forRoot($this->magentoRoot)->getBaseSecureUrl(), PHP_URL_HOST);
+        $isNonLive = preg_match('/(?:^|[.-])(?:staging|stage|uat|qa|dev|local)(?:[.-]|$)/i', $host) === 1;
+
+        $this->collector->addWithFiles(
+            'config',
+            'Sandbox or debug settings are on in production mode',
+            $isNonLive === true ? Recommendation::PRIORITY_LOW : Recommendation::PRIORITY_MEDIUM,
+            sprintf(
+                "%d setting(s) are in a test or debug state while MAGE_MODE=production%s:\n  - %s\n\nValues are not printed.",
+                count($found),
+                $isNonLive === true ? ' (the base URL looks like a non-live environment, so this is Low)' : '',
+                implode("\n  - ", array_slice($found, 0, 10))
+            ),
+            $found,
+            'Payment debug logging writes request payloads to disk, which costs I/O and keeps card-adjacent data in log files; sandbox or test mode on a live store '
+            . 'silently breaks real payments. Turn them off in Stores > Configuration, or keep them only on staging.',
+            ['total_settings' => count($found)],
+            'CFG-SANDBOX-LIVE',
+            Recommendation::EVIDENCE_DETECTED
+        );
     }
 
     private function checkProductionMode(): void
