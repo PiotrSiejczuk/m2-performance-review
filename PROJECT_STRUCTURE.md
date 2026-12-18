@@ -68,7 +68,6 @@ m2-performance-review/
 │   │   ├── ConfigCommandGenerator.php     # fix_magento_config_*.sh
 │   │   ├── DatabaseCommandGenerator.php   # fix_database_issues_*.sh
 │   │   ├── FrontendCommandGenerator.php   # fix_frontend_performance_*.sh
-│   │   ├── SecurityCommandGenerator.php   # Security hardening snippets (not wired into --generate-fix; cleanup in ROADMAP Phase 0)
 │   │   ├── SystemCommandGenerator.php     # fix_system_config_*.sh
 │   │   └── VarnishCommandGenerator.php    # fix_varnish_config_*.sh
 │   │

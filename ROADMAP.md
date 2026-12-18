@@ -33,8 +33,7 @@ pass found 20+ defects that only manual end-to-end runs revealed).
 - **End-to-end smoke matrix**: every command x Developer/Production mode (the 1.0.4 manual matrix, automated),
   including a real `self-update` + `--rollback` (the "failed!" exit status fixed in v1.0.4.4 shipped because only
   `--check` was exercised)
-- **Cleanup**: retire remaining legacy paths (static HTML generator in `generate`, duplicated update-check logic,
-  the unused `SecurityCommandGenerator` with its `chown www-data` / `chmod 600 root:root` advice)
+- **Cleanup**: retire remaining legacy paths (static HTML generator in `generate`, duplicated update-check logic)
 
 **Gate:** CI green on all fixture stacks; zero known false positives on the "clean" fixture.
 
