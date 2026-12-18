@@ -8,13 +8,26 @@ use M2Performance\Model\Recommendation;
 
 class ModulesAnalyzer implements AnalyzerInterface
 {
+    /** Names of modules that exist for development, testing or demos and have no place on a live store. */
+    private const DEV_MODULE_PATTERN = '/Tests?Util|Fixture|Mock|Harness|Seed|Faker|SampleData|DeveloperTools|DevelopmentTools|TestModule|Debug|Demo/i';
+
     private string $magentoRoot;
     private RecommendationCollector $collector;
+    private bool $isSecurityOnly = false;
+
+    /** @var array<string, string>|null module name => module directory, built on first use */
+    private ?array $vendorModuleDirs = null;
 
     public function __construct(string $magentoRoot, RecommendationCollector $collector)
     {
         $this->magentoRoot = rtrim($magentoRoot, "/\\");
         $this->collector = $collector;
+    }
+
+    /** Security profile: report only security rules, not the performance clean-up checks. */
+    public function setSecurityOnly(bool $isSecurityOnly): void
+    {
+        $this->isSecurityOnly = $isSecurityOnly;
     }
 
     public function analyze(): void
@@ -38,7 +51,13 @@ class ModulesAnalyzer implements AnalyzerInterface
         $unusedModules = [];
         $devModules = [];
 
+        $enabledDevModules = [];
+
         foreach ($config['modules'] as $moduleName => $enabled) {
+            if ($enabled == 1 && $this->isDevModule($moduleName)) {
+                $enabledDevModules[] = $moduleName;
+            }
+
             if ($enabled == 0) {
                 $disabledModules[] = $moduleName;
 
@@ -47,6 +66,12 @@ class ModulesAnalyzer implements AnalyzerInterface
                     $devModules[] = $moduleName;
                 }
             }
+        }
+
+        $this->reportEnabledDevModules($enabledDevModules);
+
+        if ($this->isSecurityOnly === true) {
+            return;
         }
 
         // Check composer.json for modules that can be removed
@@ -124,7 +149,7 @@ class ModulesAnalyzer implements AnalyzerInterface
     private function reportDevModules(array $devModules): void
     {
         if (!empty($devModules)) {
-            $details = "Found development/sample modules that should not be in production:\n";
+            $details = "Found development/sample modules that are disabled but still part of the codebase:\n";
             foreach ($devModules as $module) {
                 $details .= "  - $module\n";
             }
@@ -132,9 +157,9 @@ class ModulesAnalyzer implements AnalyzerInterface
             $this->collector->add(
                 'modules',
                 'Remove development modules',
-                Recommendation::PRIORITY_HIGH,
+                Recommendation::PRIORITY_LOW,
                 $details,
-                'Development and sample data modules increase attack surface and can expose sensitive information. Remove them from production environments.'
+                'A disabled module adds no routes, so this is clean-up, not exposure: removing the package shortens deployment and keeps it from being re-enabled by accident. Modules of this kind that are ENABLED are reported separately.'
             );
         }
     }
@@ -184,21 +209,99 @@ class ModulesAnalyzer implements AnalyzerInterface
 
     private function isDevModule(string $moduleName): bool
     {
-        $devPatterns = [
-            'SampleData',
-            'DevelopmentTools',
-            'TestModule',
-            'Debug',
-            'Demo'
-        ];
+        return preg_match(self::DEV_MODULE_PATTERN, $moduleName) === 1;
+    }
 
-        foreach ($devPatterns as $pattern) {
-            if (stripos($moduleName, $pattern) !== false) {
-                return true;
+    /**
+     * An enabled test or harness module is the kind that adds unauthenticated routes. High when the
+     * module declares a storefront route or an anonymous web API resource, Medium when it declares
+     * none (or its files cannot be found), Low for modules that ship with Magento itself.
+     *
+     * @param string[] $modules
+     */
+    private function reportEnabledDevModules(array $modules): void
+    {
+        if (count($modules) === 0) {
+            return;
+        }
+
+        $priority = Recommendation::PRIORITY_LOW;
+        $lines = [];
+        foreach ($modules as $module) {
+            [$modulePriority, $reason] = $this->assessEnabledDevModule($module);
+            $priority = max($priority, $modulePriority);
+            $lines[] = sprintf('  - %s: %s', $module, $reason);
+        }
+
+        $this->collector->addWithFiles(
+            'modules',
+            'Development or test modules are enabled',
+            $priority,
+            sprintf("Found %d enabled module(s) that look like development, test or demo tooling:\n\n%s", count($modules), implode("\n", $lines)),
+            $modules,
+            'A test or performance harness left enabled in production is exactly the module that adds unauthenticated routes, fixtures or debug output. '
+            . 'Disable it (bin/magento module:disable) and remove the package from the production build.',
+            ['total_modules' => count($modules)],
+            'SEC-MOD-DEV-ENABLED',
+            Recommendation::EVIDENCE_DETECTED
+        );
+    }
+
+    /**
+     * @return array{0: int, 1: string} priority and the reason shown to the reader
+     */
+    private function assessEnabledDevModule(string $module): array
+    {
+        $isStock = str_starts_with($module, 'Magento_');
+        $dir = $this->findModuleDir($module);
+
+        if ($dir === null) {
+            return $isStock === true
+                ? [Recommendation::PRIORITY_LOW, 'ships with Magento, enabled']
+                : [Recommendation::PRIORITY_MEDIUM, 'enabled; module files not found, routes not checked'];
+        }
+
+        $routes = [];
+        if (is_file($dir . '/etc/frontend/routes.xml') === true) {
+            $routes[] = 'storefront route (etc/frontend/routes.xml)';
+        }
+        $webapi = $dir . '/etc/webapi.xml';
+        if (is_file($webapi) === true && preg_match('/<resource\s+ref="anonymous"/', (string)file_get_contents($webapi)) === 1) {
+            $routes[] = 'anonymous web API route (etc/webapi.xml)';
+        }
+
+        if (count($routes) > 0) {
+            return [Recommendation::PRIORITY_HIGH, 'enabled with ' . implode(' and ', $routes)];
+        }
+
+        return $isStock === true
+            ? [Recommendation::PRIORITY_LOW, 'ships with Magento, enabled, no public route']
+            : [Recommendation::PRIORITY_MEDIUM, 'enabled, no storefront or anonymous API route found'];
+    }
+
+    private function findModuleDir(string $module): ?string
+    {
+        if (str_contains($module, '_') === true) {
+            [$vendor, $name] = explode('_', $module, 2);
+            $appCode = $this->magentoRoot . '/app/code/' . $vendor . '/' . $name;
+            if (is_dir($appCode) === true) {
+                return $appCode;
             }
         }
 
-        return false;
+        if ($this->vendorModuleDirs === null) {
+            $this->vendorModuleDirs = [];
+            foreach (['/vendor/*/*/etc/module.xml', '/vendor/*/*/src/etc/module.xml'] as $pattern) {
+                foreach (glob($this->magentoRoot . $pattern) ?: [] as $moduleXml) {
+                    if (preg_match('/<module\s+name="([^"]+)"/', (string)file_get_contents($moduleXml), $match) === 1) {
+                        // Package root, or its src/ directory when the module lives in src/etc
+                        $this->vendorModuleDirs[$match[1]] = dirname($moduleXml, 2);
+                    }
+                }
+            }
+        }
+
+        return $this->vendorModuleDirs[$module] ?? null;
     }
 
     private function getComposerPackageName(string $moduleName): ?string
