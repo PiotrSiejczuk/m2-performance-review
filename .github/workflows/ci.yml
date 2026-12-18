@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    name: Lint and fixture suite (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, tokenizer
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Lint
+        run: find src bin tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Fixture suite (sources)
+        run: php tests/run-fixtures.php
+
+  phar:
+    name: PHAR build and fixture suite against the PHAR
+    runs-on: ubuntu-latest
+    needs: fixtures
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, tokenizer, phar
+          ini-values: phar.readonly=0
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Build PHAR
+        run: php build-phar.php
+
+      - name: Smoke test
+        run: |
+          php bin/m2-performance.phar --version
+          php bin/m2-performance.phar review --help | grep -q -- '--client-logo'
+          (cd bin && sha256sum -c m2-performance.phar.sha256)
+
+      - name: Fixture suite (PHAR)
+        run: php tests/run-fixtures.php bin/m2-performance.phar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m2-performance-phar
+          path: |
+            bin/m2-performance.phar
+            bin/m2-performance.phar.sha256
