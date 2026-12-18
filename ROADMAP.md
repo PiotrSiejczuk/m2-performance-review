@@ -1,6 +1,8 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.4.5
+## Current Status: v1.0.5
+v1.0.5 security release (rule IDs and evidence classes, checklist tier, docroot-aware exposure checks, key/dump/secret/dev-module/URL-fetch/sandbox checks, CI and a fixture suite).
+
 v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user; v1.0.4.4: self-update exit status; v1.0.4.5: HTML report branding and client logo): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
 `.m2perf.json` configuration, StaticCodeAnalyzer, Hyvä / Fastly / Valkey / Adobe Commerce Cloud awareness,
 plus a full validation pass of every command in Developer and Production mode.
@@ -13,17 +15,19 @@ Phases are ordered by dependency, not by calendar. Each phase ends with a **gate
 the remaining scope based on evidence (usage signal, false-positive rate, maintenance cost).
 
 ```
-Phase 0  Release hygiene & trust      ->  v1.0.5
+Phase 0  Release hygiene & trust      ->  v1.0.5 (CI, fixtures), v1.0.6 (rest)
 Phase 1  Signal quality               ->  v1.1
 Phase 2  Execution & runtime          ->  v1.2
 Phase 3  Ecosystem & AI integration   ->  v2.0
 ```
 
-### Phase 0 - Release Hygiene & Trust (v1.0.5) - prerequisite for everything else
+### Phase 0 - Release Hygiene & Trust (v1.0.5 / v1.0.6) - prerequisite for everything else
+Done in v1.0.5: GitHub Actions CI (lint, fixture suite on PHP 8.1 / 8.4, PHAR build and smoke test), a dependency-free fixture suite, removal of the unused `SecurityCommandGenerator`. The rest moves to v1.0.6.
+
 Without automated builds and tests every analyzer change risks silent regressions (the 1.0.4 validation
 pass found 20+ defects that only manual end-to-end runs revealed).
 
-- **CI pipeline (GitHub Actions)**: lint, PHPStan, PHPUnit, PHAR build on every PR
+- **CI pipeline (GitHub Actions)**: lint, fixture suite and PHAR build on every PR - done in v1.0.5; PHPStan and PHPUnit remain
 - **Release automation**: build and attach `m2-performance.phar` + `m2-performance.phar.sha256` from CI on tag
   (attached by hand for v1.0.4.1 onwards; self-update prefers release assets and verifies SHA-256)
 - **Unit test suite**: AnalysisRunner, BaselineManager, StoreContext, EnhancedConfigLoader precedence,
@@ -44,7 +48,7 @@ Make every finding trustworthy and every score meaningful.
   stop landing in fix scripts and SARIF
 - **Score v2 (non-saturating)**: per-area capped penalties so large estates do not flatten at 0 / F;
   keeps trend value for baselines
-- **Stable rule IDs** per finding (baselines keyed by rule ID instead of area + title)
+- **Stable rule IDs** per finding - done in v1.0.5 (still to do: explicit IDs for the remaining analyzers; most findings use the derived `m2perf.<area>.<title>` form)
 - **SARIF locations**: real file/line anchors only (module-name "files" and config findings mapped to
   `app/etc/config.php` / `env.php` regions instead of placeholder URIs)
 - **Fix scripts**: locate the loaded OPcache ini via `php --ini` instead of Debian `/etc/php/<ver>` paths
@@ -98,6 +102,12 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.5
+✅ **Rule IDs and evidence classes** (`detected` / `heuristic` / `checklist`), checklist reminders out of the findings list, baselines keyed by rule ID
+✅ **Docroot-aware exposure checks** (`--docroot`, vhost detection), key / certificate / dump files under the docroot, secrets in git and plain text in `config.php`
+✅ **Enabled dev/test modules**, **controllers fetching a request-supplied URL**, **payment sandbox/debug flags on a live store**
+✅ **CI** (fixtures on PHP 8.1 / 8.4, PHAR smoke test) and `tests/run-fixtures.php`; `SecurityCommandGenerator` removed
 
 ### v1.0.4.5
 ✅ **HTML report branding**: tool logo (light/dark, icon-only below 480 px) and client logo - `--client-logo=<file>|none`, by default the storefront logo of the default store view (custom theme template, admin logo, layout `logo_file`)
@@ -173,6 +183,7 @@ in a REST API / SaaS surface.
 
 ### **v1.0.5 Goals**
 - CI pipeline green on every merge; releases ship PHAR + checksum assets
+- URL-fetch scan false-positive rate re-measured on more real stores before it leaves the heuristic class
 - Zero critical error reports from production usage
 
 ### **v1.1 Goals**

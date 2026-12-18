@@ -1,4 +1,4 @@
-# Magento 2 Performance Review Tool v1.0.4.5
+# Magento 2 Performance Review Tool v1.0.5
 
 <div align="center">
 
@@ -55,7 +55,11 @@ Open Source
 
 A comprehensive performance analysis and optimization tool for Magento 2 and Adobe Commerce installations with automated fix generation, intelligent CDN/theme detection, CI/CD regression gates and an MCP server for AI coding agents.
 
-## 🆕 What's New in v1.0.4
+## 🆕 What's New
+
+> **v1.0.5 - security release:** the tool now looks for the weaknesses behind recent internet-facing incidents: key, certificate and dump files under the web root, secrets committed to version control or stored in plain text in `config.php`, enabled development/test modules, controllers that fetch a request-supplied URL, and payment sandbox or debug flags on a live store. Every finding carries a stable rule ID and an evidence class (`detected` / `heuristic`); reminders that inspect nothing moved out of the findings list (`--checklist`). Scores shift on first run, see [Security review](#-security-review) and [CHANGELOG](CHANGELOG.md).
+
+### v1.0.4 and the 1.0.4.x fixes
 
 > **v1.0.4.5:** the HTML report header shows the tool logo and the client's logo, taken from the store (theme or admin logo) or set with `--client-logo=<file>`. See [CHANGELOG](CHANGELOG.md).
 >
@@ -124,8 +128,8 @@ A comprehensive performance analysis and optimization tool for Magento 2 and Ado
 ### Option 1: Download Pre-built PHAR (Recommended)
 ```bash
 # Download the release PHAR and its checksum
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.5/m2-performance.phar
-wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.4.5/m2-performance.phar.sha256
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.5/m2-performance.phar
+wget https://github.com/PiotrSiejczuk/m2-performance-review/raw/v1.0.5/m2-performance.phar.sha256
 
 # Verify integrity
 sha256sum -c m2-performance.phar.sha256
@@ -215,15 +219,15 @@ Typical agent loop: `run_analysis` → `get_recommendations(min_priority=high)` 
 | **ConfigurationAnalyzer** | `config` | Core Magento settings, cache backends, optimization flags |
 | **CacheAnalyzer** | `cache` | FPC, block cache, Varnish, **Fastly CDN detection** |
 | **DatabaseAnalyzer** | `database` | Slow queries, indexes, foreign keys, SKU mismatches |
-| **ModulesAnalyzer** | `modules` | Disabled modules, problematic extensions |
+| **ModulesAnalyzer** | `modules` | Disabled modules, problematic extensions, **enabled development/test modules** |
 | **CodebaseAnalyzer** | `codebase` | Plugins, preferences, observers, codebase size |
-| **StaticCodeAnalyzer** | `static-code` | N+1 patterns, cache writes without TTL, index-bypassing type mismatches |
+| **StaticCodeAnalyzer** | `static-code` | N+1 patterns, cache writes without TTL, index-bypassing type mismatches, **controllers fetching a request-supplied URL** |
 | **FrontendAnalyzer** | `frontend` | Bundling, lazy loading, SVGs, third-party scripts (**Hyvä-aware**) |
 | **IndexersAnalyzer** | `indexers` | Indexer modes/state, search engine connectivity |
 | **OpCacheAnalyzer** | `opcache` | OPcache sizing, JIT, realpath cache |
 | **RedisEnhancedAnalyzer** | `redis` | Redis/**Valkey** sessions & cache, L2 cache, persistence, memory |
 | **APIRateLimitingAnalyzer** | `api-security` | API security, rate limiting configuration |
-| **SecurityChecklistAnalyzer** | `security` | Permissions, exposed files, security headers, admin URL |
+| **SecurityChecklistAnalyzer** | `security` | Permissions, key/certificate/dump files under the docroot, secrets in version control and `config.php`, security headers, admin URL |
 | **LayoutCacheAnalyzer** | `layout-cache` | `cacheable="false"` blocks, layout issues |
 | **ServerUptimeAnalyzer** | `uptime` | System health, uptime |
 | **HttpProtocolAnalyzer** | `protocol` | HTTP/2, HSTS, compression, keep-alive |
@@ -239,6 +243,8 @@ One weighted model is used everywhere (CLI dashboard, HTML report, baselines, MC
 1. **Penalty per finding**: High = 10, Medium = 4, Low = 1 (configurable in `.m2perf.json`)
 2. **Score** = max(0, 100 - total penalty)
 3. **Grade**: A+ (95+), A (90+), B (80+), C (70+), D (60+), F (<60)
+
+Heuristic findings (see [Security review](#-security-review)) cost half (`scoring.heuristic_weight`, default 0.5). Checklist reminders carry no penalty because they are not findings.
 
 > Large estates with many findings saturate at 0 / F. For trend tracking, rely on baseline comparisons (introduced vs resolved issues) - see the [Roadmap](ROADMAP.md) for the planned non-saturating score.
 
@@ -286,7 +292,7 @@ The HTML report header shows the tool logo and, on the right, the client's logo 
 ```bash
 ./m2-performance.phar review --profile=basic     # config, cache, redis, opcache, uptime, varnish
 ./m2-performance.phar review --profile=full      # all analyzers (default)
-./m2-performance.phar review --profile=security  # security, api-security, uptime
+./m2-performance.phar review --profile=security  # security, api-security, modules, static-code (security rules only), uptime
 ./m2-performance.phar review --areas=cache,database,redis   # explicit subset
 ./m2-performance.phar review --profile=pre-release --config=.m2perf.json   # custom profile
 ```
@@ -299,13 +305,53 @@ Auto-discovered in the Magento root or current directory, or passed with `--conf
 {
   "analyzers": { "disabled": ["uptime"] },
   "profiles": { "pre-release": ["config", "cache", "redis", "database", "static-code"] },
-  "scoring": { "high_weight": 10, "medium_weight": 4, "low_weight": 1 },
+  "scoring": { "high_weight": 10, "medium_weight": 4, "low_weight": 1, "heuristic_weight": 0.5 },
   "thresholds": { "min_score": 70 },
-  "php_user": "www-data"
+  "php_user": "www-data",
+  "docroot": "/var/www/magento2/pub"
 }
 ```
 
 `php_user` is the account PHP-FPM runs as; file-permission checks are evaluated for it (same as `--php-user`). Without it the tool reads it from running php-fpm workers or the pool configuration. If neither works and the tool runs as root, the permission checks are skipped rather than reporting root's view.
+
+`docroot` is the directory the web server serves (same as `--docroot`). Without it the tool reads a nginx/Apache virtual host that references the Magento root; if none is readable it assumes `pub/`, and checks that depend on the assumption are reported as checklist items instead of findings.
+
+## 🛡️ Security review
+
+```bash
+./m2-performance.phar review --profile=security                     # security rules only
+./m2-performance.phar review --profile=security --docroot=/var/www/magento2/pub
+./m2-performance.phar review --profile=security --deep              # no scan limits (large trees)
+./m2-performance.phar review --profile=security --checklist         # also list the reminders
+```
+
+| Rule | What it reports | Evidence |
+|------|-----------------|----------|
+| `SEC-PUB-KEYFILE` | key (`.key`, `.p12`, `.pfx`, `.ppk`), certificate and PEM files inside the docroot; High when a private-key header is found | detected / heuristic |
+| *Remove backup files from public directory* | database dumps, `.bak` and `.env` files anywhere in the docroot, archives at its top level | detected |
+| `SEC-FILES-ABOVE-DOCROOT-UNVERIFIED` | `composer.json`, `.git` and similar sit above a verified docroot and are not reported; when the docroot is only assumed to be `pub/`, they become this checklist reminder | checklist |
+| `SEC-VCS-SECRETS` | `app/etc/env.php`, `auth.json`, `.env`, `*.pem` or `*.key` tracked by git (content is never read) | detected |
+| `SEC-CFG-PLAINTEXT` | secret-looking keys (`password`, `secret`, `api_key`, `token`, `private_key`, `access_key`) stored in plain text in `config.php`; values are never printed | heuristic |
+| `SEC-MOD-DEV-ENABLED` | enabled test, fixture, mock, debug or demo modules; High when they expose a frontend route or an anonymous web API route | detected |
+| `SEC-CTRL-URLFETCH` / `SEC-CTRL-CURL-REDIRECT` | controllers (`app/code` and vendor, excluding `magento/` and admin) that pass request input to `curl`, `file_get_contents`, a SOAP or HTTP client; Medium when a guard is visible | heuristic |
+| `CFG-SANDBOX-LIVE` | payment sandbox, test-mode or debug flags on a store in production mode (`config` area: part of `--profile=full`, or add it with `--areas=security,modules,static-code,config`) | detected |
+
+**Evidence classes.** `detected` means a file, config value or database row proves the finding. `heuristic` means a pattern matched and a human must confirm it (labelled in every export, half score weight, never put into fix scripts). `checklist` means nothing was inspected: these reminders are no longer findings, so they do not affect the score, exports, baselines or SARIF; `--checklist` prints them in the terminal.
+
+**Rule IDs.** Every finding has a `rule_id` in the JSON, CSV, Markdown, HTML and SARIF exports. Baselines are keyed by rule ID: a new affected file for an existing rule counts as introduced, fewer files does not count as a regression. Baselines saved by earlier versions still compare on area and title.
+
+**Scan limits.** The public-tree scan stops at 50,000 entries, 5 seconds or depth 5 (`SEC-PUB-SCAN-INCOMPLETE`, Low, when it did); `--deep` lifts the limits and also scans `pub/static`. Symlinks are not followed.
+
+**Gate a vendor upgrade.** Run the security rules before and after `composer update` and fail on anything new:
+
+```bash
+./m2-performance.phar baseline --save=before-upgrade --profile=security
+composer update
+./m2-performance.phar baseline --compare=before-upgrade --profile=security --fail-on-regression
+./m2-performance.phar review --profile=security --export=sarif   # details of what changed
+```
+
+A newly enabled test module, a new controller that fetches a request-supplied URL or a new key file in the docroot then shows up as an introduced finding and fails the gate.
 
 ## 🔁 Baselines & CI/CD Integration
 
