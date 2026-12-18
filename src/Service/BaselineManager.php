@@ -133,7 +133,9 @@ class BaselineManager
     /**
      * Compare current results against a stored baseline.
      *
-     * Issues are keyed by area + title, which is stable across runs.
+     * Issues are keyed by rule ID; for an existing rule, a file that was not affected in the baseline
+     * counts as introduced. A baseline written before rule IDs existed (tool < 1.0.5) is compared on
+     * area + title for both sides, as before.
      *
      * @param array<int, array<string, mixed>> $currentRecommendations
      * @param array{score: float, grade: string} $currentScore
@@ -156,11 +158,33 @@ class BaselineManager
             && $currentProfile !== null
             && $baselineProfile !== $currentProfile;
 
-        $baselineKeys = $this->keyRecommendations($baseline['recommendations'] ?? []);
-        $currentKeys = $this->keyRecommendations($currentRecommendations);
+        $baselineRecommendations = $baseline['recommendations'] ?? [];
+        $useRuleIds = $this->allHaveRuleIds($baselineRecommendations);
+
+        $baselineKeys = $this->keyRecommendations($baselineRecommendations, $useRuleIds);
+        $currentKeys = $this->keyRecommendations($currentRecommendations, $useRuleIds);
 
         $resolved = array_values(array_diff_key($baselineKeys, $currentKeys));
         $introduced = array_values(array_diff_key($currentKeys, $baselineKeys));
+
+        if ($useRuleIds === true) {
+            foreach (array_intersect_key($currentKeys, $baselineKeys) as $key => $current) {
+                $newFiles = array_values(array_diff($current['files'], $baselineKeys[$key]['files']));
+                if (count($newFiles) > 0) {
+                    $shown = array_slice($newFiles, 0, 3);
+                    $introduced[] = [
+                        'area' => $current['area'],
+                        'title' => sprintf(
+                            '%s (new: %s%s)',
+                            $current['title'],
+                            implode(', ', $shown),
+                            count($newFiles) > count($shown) ? sprintf(' +%d more', count($newFiles) - count($shown)) : ''
+                        ),
+                        'priority_label' => $current['priority_label'],
+                    ];
+                }
+            }
+        }
 
         $baselineScore = (float)($baseline['score']['score'] ?? 0);
         $scoreDelta = round($currentScore['score'] - $baselineScore, 1);
@@ -225,19 +249,36 @@ class BaselineManager
     }
 
     /**
+     * @param array<int, mixed> $recommendations
+     */
+    private function allHaveRuleIds(array $recommendations): bool
+    {
+        foreach ($recommendations as $rec) {
+            if (is_array($rec) === true && (isset($rec['rule_id']) === false || $rec['rule_id'] === '')) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $recommendations
      * @return array<string, array<string, mixed>>
      */
-    private function keyRecommendations(array $recommendations): array
+    private function keyRecommendations(array $recommendations, bool $useRuleIds): array
     {
         $keyed = [];
         foreach ($recommendations as $rec) {
             if (is_array($rec) === true) {
-                $key = ($rec['area'] ?? '') . '::' . ($rec['title'] ?? '');
+                $key = $useRuleIds === true
+                    ? (string)$rec['rule_id']
+                    : ($rec['area'] ?? '') . '::' . ($rec['title'] ?? '');
                 $keyed[$key] = [
                     'area' => $rec['area'] ?? '',
                     'title' => $rec['title'] ?? '',
                     'priority_label' => $rec['priority_label'] ?? '',
+                    'files' => array_map('strval', is_array($rec['affected_files'] ?? null) ? $rec['affected_files'] : []),
                 ];
             }
         }

@@ -61,6 +61,8 @@ class M2PerformanceCommand extends Command
     private ?ToolConfigLoader $toolConfig = null;
     private ?string $phpUser = null;
     private ?string $clientLogo = null;
+    private ?string $docroot = null;
+    private bool $isDeepScan = false;
     /** @var Recommendation[] Unfiltered results of the last run (score, baseline, dashboard). */
     private array $lastRecommendations = [];
     private array $analyzerTimings = [];
@@ -96,6 +98,9 @@ class M2PerformanceCommand extends Command
             ->addOption('compare-to', null, InputOption::VALUE_REQUIRED, 'Compare results against a saved baseline (see baseline command)')
             ->addOption('config', null, InputOption::VALUE_REQUIRED, 'Path to .m2perf.json tool configuration file')
             ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
+            ->addOption('docroot', null, InputOption::VALUE_REQUIRED, 'Web server document root for exposure checks (default: detected from the vhost, else pub/)')
+            ->addOption('deep', null, InputOption::VALUE_NONE, 'Lift the entry and time caps of the public-file scan')
+            ->addOption('checklist', null, InputOption::VALUE_NONE, 'Also list generic checklist reminders (informational: never scored, exported or baselined)')
             ->addOption('client-logo', null, InputOption::VALUE_REQUIRED, 'Client logo for the HTML report: svg/png/jpg/gif/webp file, or "none" (default: the store logo)')
             ->addOption('continue-on-error', null, InputOption::VALUE_NONE, 'Continue analysis when an individual analyzer fails (CI/CD friendly)');
     }
@@ -135,6 +140,9 @@ class M2PerformanceCommand extends Command
         $this->phpUser = is_string($phpUserOption) === true ? $phpUserOption : null;
         $clientLogoOption = $input->getOption('client-logo');
         $this->clientLogo = is_string($clientLogoOption) === true ? $clientLogoOption : null;
+        $docrootOption = $input->getOption('docroot');
+        $this->docroot = is_string($docrootOption) === true ? $docrootOption : null;
+        $this->isDeepScan = $input->getOption('deep') === true;
         $this->runner = $this->createRunner();
 
         $selected = $this->resolveSelectedAnalyzers($profile, $input->getOption('areas'));
@@ -220,6 +228,10 @@ class M2PerformanceCommand extends Command
             $this->displayRecommendations($recommendations, $output, $input->getOption('verbose-explanation'));
         }
 
+        if ($input->getOption('checklist')) {
+            $this->displayChecklist($output);
+        }
+
         // Display dashboard statistics
         $this->displayDashboardStatistics($output);
 
@@ -281,6 +293,8 @@ class M2PerformanceCommand extends Command
         $runner = new AnalysisRunner($this->magentoRoot, $this->toolConfig);
         $runner->configureMode($this->magentoMode, $this->isDevModeAware);
         $runner->configurePhpUser($this->phpUser);
+        $runner->configureDocroot($this->docroot);
+        $runner->configureDeepScan($this->isDeepScan);
 
         return $runner;
     }
@@ -396,6 +410,9 @@ class M2PerformanceCommand extends Command
                 Recommendation::PRIORITY_LOW => "🟢\nLow",
                 default => 'Unknown'
             };
+            if ($recommendation->getEvidence() !== Recommendation::EVIDENCE_DETECTED) {
+                $priority .= "\n(" . $recommendation->getEvidence() . ')';
+            }
 
             $details = $recommendation->getDetails();
 
@@ -422,6 +439,22 @@ class M2PerformanceCommand extends Command
         }
 
         $table->render();
+    }
+
+    private function displayChecklist(OutputInterface $output): void
+    {
+        $items = $this->runner->getChecklistItems();
+        $output->writeln('');
+        if (count($items) === 0) {
+            $output->writeln('<comment>Checklist: no generic reminders in the selected areas.</comment>');
+            return;
+        }
+
+        $output->writeln('<comment>Checklist (generic reminders - nothing was inspected, not scored, not exported):</comment>');
+        foreach ($items as $item) {
+            $firstLine = strtok($item->getDetails(), "\n");
+            $output->writeln(sprintf('  - [%s] %s: %s', $item->getArea(), $item->getTitle(), $firstLine !== false ? $firstLine : ''));
+        }
     }
 
     private function displayCompactResults(array $recommendations, OutputInterface $output): void
@@ -489,33 +522,7 @@ class M2PerformanceCommand extends Command
 
     private function exportResults(array $recommendations, string $format, OutputInterface $output): bool
     {
-        $data = array_map(function ($rec) {
-            $result = [
-                'area' => $rec->getArea(),
-                'priority' => $rec->getPriority(),
-                'priority_label' => match ($rec->getPriority()) {
-                    Recommendation::PRIORITY_HIGH => 'High',
-                    Recommendation::PRIORITY_MEDIUM => 'Medium',
-                    Recommendation::PRIORITY_LOW => 'Low',
-                    default => 'Unknown'
-                },
-                'title' => $rec->getTitle(),
-                'details' => $rec->getDetails(),
-                'explanation' => $rec->getExplanation()
-            ];
-
-            // Include full file lists in export
-            if ($rec->hasFiles()) {
-                $result['affected_files'] = $rec->getFiles();
-            }
-
-            // Include metadata if available
-            if ($rec->hasMetadata()) {
-                $result['metadata'] = $rec->getMetadata();
-            }
-
-            return $result;
-        }, $recommendations);
+        $data = $this->runner->toArray($recommendations);
 
         $filename = 'm2_performance_report_' . date('Y-m-d_H-i-s') . '.' . ($format === 'markdown' ? 'md' : $format);
 
@@ -526,7 +533,7 @@ class M2PerformanceCommand extends Command
 
             case 'csv':
                 $fp = fopen($filename, 'w');
-                fputcsv($fp, ['Area', 'Priority', 'Title', 'Details', 'Explanation', 'Affected Files'], ',', '"', '\\');
+                fputcsv($fp, ['Area', 'Priority', 'Title', 'Details', 'Explanation', 'Affected Files', 'Rule ID', 'Evidence'], ',', '"', '\\');
                 foreach ($data as $row) {
                     fputcsv($fp, [
                         $row['area'],
@@ -534,7 +541,9 @@ class M2PerformanceCommand extends Command
                         $this->stripEmoji($row['title']),
                         $this->stripEmoji($row['details']),
                         $this->stripEmoji($row['explanation'] ?? ''),
-                        isset($row['affected_files']) ? implode('; ', $row['affected_files']) : ''
+                        isset($row['affected_files']) ? implode('; ', $row['affected_files']) : '',
+                        $row['rule_id'],
+                        $row['evidence']
                     ], ',', '"', '\\');
                 }
                 fclose($fp);
@@ -620,7 +629,7 @@ class M2PerformanceCommand extends Command
                 };
 
                 $md .= "### {$icon} {$item['title']}\n\n";
-                $md .= "**Priority:** {$item['priority_label']}\n\n";
+                $md .= "**Priority:** {$item['priority_label']} | **Rule:** `{$item['rule_id']}` | **Evidence:** {$item['evidence']}\n\n";
                 $md .= "**Details:**\n{$item['details']}\n\n";
 
                 if (!empty($item['explanation'])) {
@@ -662,6 +671,11 @@ class M2PerformanceCommand extends Command
         $isFastly = StoreContext::forRoot($this->magentoRoot)->isFastly();
 
         foreach ($recommendations as $rec) {
+            // A heuristic match needs a human to confirm it: never turn it into a script
+            if ($rec->getEvidence() === Recommendation::EVIDENCE_HEURISTIC) {
+                continue;
+            }
+
             $area = $rec->getArea();
 
             // Config-related

@@ -47,6 +47,8 @@ class HtmlReportRenderer
                 'priority' => $priorityKey,
                 'priorityRank' => $rec->getPriority(),
                 'title' => $rec->getTitle(),
+                'ruleId' => $rec->getRuleId(),
+                'evidence' => $rec->getEvidence(),
                 'details' => $this->stripExportHints($rec->getDetails()),
                 'explanation' => $rec->getExplanation(),
                 'files' => $rec->getFiles(),
@@ -196,6 +198,8 @@ input[type=search]:focus,select:focus{border-color:var(--accent)}
 .badge.high{background:color-mix(in srgb, var(--high) 16%, transparent);color:var(--high)}
 .badge.medium{background:color-mix(in srgb, var(--medium) 18%, transparent);color:var(--medium)}
 .badge.low{background:color-mix(in srgb, var(--low) 16%, transparent);color:var(--low)}
+.ev{font-size:11px;color:var(--muted);border:1px dashed var(--border);border-radius:6px;padding:1px 7px;flex:none}
+.rule{color:var(--muted);font-size:12px;margin-top:8px}
 .area-tag{font-size:11.5px;color:var(--muted);background:var(--chip);border-radius:6px;padding:2px 8px;flex:none}
 .title{font-weight:600;flex:1;min-width:0}
 .caret{color:var(--muted);flex:none;transition:transform .15s}
@@ -381,11 +385,13 @@ mark{background:color-mix(in srgb, var(--accent) 30%, transparent);color:inherit
           '<span class="caret">▶</span>' +
           '<span class="badge ' + it.priority + '">' + it.priority + '</span>' +
           '<span class="area-tag">' + esc(it.area) + '</span>' +
+          (it.evidence !== 'detected' ? '<span class="ev" title="A pattern matched: confirm it before acting">' + esc(it.evidence) + '</span>' : '') +
           '<span class="title">' + hl(it.title, state.q) + '</span>' +
         '</div>' +
         '<div class="body">' +
           '<h4>Details</h4><pre>' + hl(it.details, state.q) + '</pre>' +
           explHtml + filesHtml + metaHtml +
+          '<div class="rule">Rule <code>' + esc(it.ruleId) + '</code> &middot; evidence: ' + esc(it.evidence) + '</div>' +
         '</div></div>';
     }).join('');
     list.querySelectorAll('.row').forEach(r => {

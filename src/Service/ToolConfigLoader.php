@@ -68,6 +68,14 @@ class ToolConfigLoader
         return $this->loadedFrom;
     }
 
+    /** Docroot override ("docroot" in .m2perf.json), relative to the Magento root or absolute. */
+    public function getDocroot(): ?string
+    {
+        $value = $this->config['docroot'] ?? null;
+
+        return is_string($value) === true && trim($value) !== '' ? trim($value) : null;
+    }
+
     public function getScoringWeight(string $level, float $default): float
     {
         $key = $level . '_weight';

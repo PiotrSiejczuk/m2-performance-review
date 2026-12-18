@@ -31,7 +31,11 @@ class SarifExporter
         $results = [];
 
         foreach ($recommendations as $rec) {
-            $ruleId = $this->buildRuleId($rec);
+            $evidence = (string)($rec['evidence'] ?? 'detected');
+            if ($evidence === 'checklist') {
+                continue;
+            }
+            $ruleId = (string)($rec['rule_id'] ?? '') !== '' ? (string)$rec['rule_id'] : $this->buildRuleId($rec);
 
             if (isset($rules[$ruleId]) === false) {
                 $rules[$ruleId] = [
@@ -41,8 +45,9 @@ class SarifExporter
                     'fullDescription' => ['text' => (string)($rec['explanation'] ?? $rec['details'] ?? '')],
                     'helpUri' => 'https://github.com/PiotrSiejczuk/m2-performance-review',
                     'properties' => [
-                        'tags' => ['performance', 'magento2', (string)($rec['area'] ?? 'general')],
-                        'precision' => 'high',
+                        'tags' => $this->buildTags($rec, $ruleId),
+                        'precision' => $evidence === 'heuristic' ? 'medium' : 'high',
+                        'evidence' => $evidence,
                     ],
                     'defaultConfiguration' => [
                         'level' => $this->mapLevel((string)($rec['priority_label'] ?? 'Low')),
@@ -62,6 +67,7 @@ class SarifExporter
                 'properties' => [
                     'area' => (string)($rec['area'] ?? ''),
                     'priority' => (string)($rec['priority_label'] ?? ''),
+                    'evidence' => $evidence,
                 ],
             ];
         }
@@ -127,6 +133,18 @@ class SarifExporter
         }
 
         return ltrim($file, '/');
+    }
+
+    /**
+     * @param array<string, mixed> $rec
+     * @return string[]
+     */
+    private function buildTags(array $rec, string $ruleId): array
+    {
+        $area = (string)($rec['area'] ?? 'general');
+        $isSecurity = in_array($area, ['security', 'api-security'], true) === true || str_starts_with($ruleId, 'SEC-') === true;
+
+        return [$isSecurity === true ? 'security' : 'performance', 'magento2', $area];
     }
 
     private function buildRuleId(array $rec): string

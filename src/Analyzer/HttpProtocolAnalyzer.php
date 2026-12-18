@@ -39,7 +39,9 @@ class HttpProtocolAnalyzer implements AnalyzerInterface
                 'Could not determine if using Nginx or Apache. Manual configuration review recommended.',
                 'Web server detection helps provide specific optimization recommendations. Check for: ' .
                 '1) Process names (nginx, apache2, httpd), 2) Config files (/etc/nginx/, /etc/apache2/), ' .
-                '3) Server headers in HTTP responses. Common issue: running behind proxy/load balancer.'
+                '3) Server headers in HTTP responses. Common issue: running behind proxy/load balancer.',
+                'PROTO-WEBSERVER-UNDETECTED',
+                Recommendation::EVIDENCE_CHECKLIST
             );
         }
 
@@ -159,7 +161,9 @@ class HttpProtocolAnalyzer implements AnalyzerInterface
                 'Could not locate Nginx configuration files in standard locations.',
                 'Nginx config typically in: /etc/nginx/sites-available/, /etc/nginx/conf.d/. ' .
                 'Non-standard locations may indicate custom installation or containerized environment. ' .
-                'Check nginx -t output for actual config location.'
+                'Check nginx -t output for actual config location.',
+                'PROTO-NGINX-CONFIG-UNREADABLE',
+                Recommendation::EVIDENCE_CHECKLIST
             );
             return;
         }
@@ -251,7 +255,9 @@ class HttpProtocolAnalyzer implements AnalyzerInterface
                 'Could not verify Apache configuration. Check virtual host and .htaccess settings.',
                 'Apache config locations vary by distribution. Common: /etc/apache2/, /etc/httpd/. ' .
                 'For Magento, ensure .htaccess is present and not overridden by <Directory> blocks. ' .
-                'Use apache2ctl -S to list active virtual hosts.'
+                'Use apache2ctl -S to list active virtual hosts.',
+                'PROTO-APACHE-CONFIG-UNREADABLE',
+                Recommendation::EVIDENCE_CHECKLIST
             );
             return;
         }

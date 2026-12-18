@@ -137,7 +137,9 @@ class APIRateLimitingAnalyzer implements AnalyzerInterface
             'api-security',
             'Review OAuth consumer tokens',
             Recommendation::PRIORITY_MEDIUM,
-            'Regularly review and rotate OAuth consumer tokens. Remove unused integrations.'
+            'Regularly review and rotate OAuth consumer tokens. Remove unused integrations.',
+            ruleId: 'SEC-API-OAUTH-REVIEW',
+            evidence: Recommendation::EVIDENCE_CHECKLIST
         );
     }
 
@@ -150,7 +152,9 @@ class APIRateLimitingAnalyzer implements AnalyzerInterface
             "Configure API user restrictions:\n" .
             "- Limit permissions to minimum required\n" .
             "- Use IP whitelisting for admin APIs\n" .
-            "- Implement request signing for webhooks"
+            "- Implement request signing for webhooks",
+            ruleId: 'SEC-API-USER-RESTRICTIONS',
+            evidence: Recommendation::EVIDENCE_CHECKLIST
         );
     }
 
