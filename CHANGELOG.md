@@ -5,6 +5,71 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-18
+
+Security release: new checks for the weaknesses behind recent internet-facing incidents, and findings that say
+how sure they are.
+
+### Added
+- **Rule IDs and evidence classes** (#23) - every finding has a stable `rule_id` (explicit, from `check_id`
+  metadata, or `m2perf.<area>.<title>` as in earlier SARIF output) and an evidence class: `detected` (a file, config
+  value or row proves it), `heuristic` (pattern match, a human must confirm) or `checklist` (nothing was inspected).
+  Shown in the terminal, JSON, CSV, Markdown, HTML and SARIF (`properties.evidence`, lower precision for
+  heuristics, `security` tag).
+- **Checklist tier** (#24) - reminders that inspect nothing are no longer findings: `SEC-API-OAUTH-REVIEW`,
+  `SEC-API-USER-RESTRICTIONS`, `SEC-SSL-VERIFY`, `SEC-HEADERS-UNVERIFIED` (security headers when no web server
+  config was readable), `PROTO-WEBSERVER-UNDETECTED`, `PROTO-NGINX-CONFIG-UNREADABLE`,
+  `PROTO-APACHE-CONFIG-UNREADABLE`. They do not affect the score, exports, baselines, SARIF or fix scripts;
+  `review --checklist` prints them in the terminal.
+- **Docroot-aware exposure checks** (#25) - `--docroot`, `docroot` in `.m2perf.json`, else a readable nginx/Apache
+  virtual host, else `pub/` (assumed). Files above a verified docroot are not reported; with an assumed docroot they
+  become the `SEC-FILES-ABOVE-DOCROOT-UNVERIFIED` checklist item. Files inside the docroot stay High.
+- **Key, certificate and dump files under the docroot** (#28) - `SEC-PUB-KEYFILE` (High with a private-key header or a
+  `.key/.p12/.pfx/.ppk` extension), database dumps, `.bak` and `.env` files, archives at the top level.
+  Bounded scan (50,000 entries, 5 s, depth 5; `SEC-PUB-SCAN-INCOMPLETE` when reached); `--deep` lifts the limits.
+  Symlinks are not followed; file content is never printed.
+- **Secrets in version control and plain text** (#29) - `SEC-VCS-SECRETS` (High: `env.php`, `auth.json`, `.env`,
+  `*.pem`, `*.key` tracked by git) and `SEC-CFG-PLAINTEXT` (Medium, heuristic: secret-looking keys in `config.php`
+  that are neither encrypted nor environment references; values never printed).
+- **Enabled development and test modules** (#26) - `SEC-MOD-DEV-ENABLED`: High when the module exposes a frontend
+  route or an anonymous web API route, Medium otherwise, Low for Magento core modules.
+- **Controllers fetching a request-supplied URL** (#27) - `SEC-CTRL-URLFETCH` and `SEC-CTRL-CURL-REDIRECT`, a
+  token-based scan of `app/code` and vendor controllers (excluding `magento/`, admin and test code) that follows
+  request input into `curl`, `file_get_contents`, `fopen`, SOAP and HTTP clients. A visible guard (allow-list,
+  host check, URL validation) lowers the finding to Medium. Heuristic.
+- **Payment sandbox and debug flags on a live store** (#30) - `CFG-SANDBOX-LIVE` (Medium, Low on staging-like hosts).
+  It belongs to the `config` area, so it runs in the `full` profile; `--profile=security` does not include it.
+- **`review --checklist`, `--docroot`, `--deep`** and the same `--docroot` / `--deep` on `baseline`.
+- **CI** (#32) - GitHub Actions: lint and fixture suite on PHP 8.1 and 8.4, PHAR build with a checksum and smoke test.
+- **Documentation** (#31) - README section "Security review" with the rule list and a recipe that gates a vendor
+  upgrade with `baseline`.
+
+### Changed
+- **Scores shift.** Checklist items no longer count, heuristic findings cost half (`scoring.heuristic_weight`,
+  default 0.5). Expect a different score on the first run of v1.0.5; save a new baseline.
+- **Baselines are keyed by rule ID.** A new affected file for an existing rule is reported as introduced; fewer files
+  is not a regression. Baselines from earlier versions have no rule IDs and are compared on area and title.
+- **`--profile=security`** now runs `security`, `api-security`, `modules`, `static-code` and `uptime`; `modules` and
+  `static-code` emit only their security rules in that profile.
+- The four `StaticCodeAnalyzer` performance rules are marked heuristic and have explicit rule IDs (`PERF-N1-BATCH`,
+  `PERF-N1-REPO`, `PERF-CACHE-NOTTL`, `PERF-TYPE-IDX`); their SARIF rule IDs change accordingly.
+- "Remove development modules" (disabled modules) is Low, with corrected wording.
+- "Add security headers" (High) is reported only when a web server configuration was readable.
+- Heuristic findings are skipped by `--generate-fix`.
+- JSON export, MCP and baselines share one serialisation (`AnalysisRunner::toArray()`); CSV gains Rule ID and
+  Evidence columns.
+
+### Removed
+- Unused `SecurityCommandGenerator` (#33).
+
+### Technical Improvements
+- Validation: 52 synthetic-store cases (`tests/run-fixtures.php`, no dependencies) run against the sources and the
+  PHAR on PHP 8.4 and 8.1, covering every new rule with a positive and a negative case, docroot resolution, scoring,
+  SARIF and baseline compatibility. Three deliberate breaks of the code (checklist tier, fixed-host guard, docroot
+  logic) were each caught by the suite.
+- A run on a real store removed three false positives in the URL-fetch scan before release (`php://input`
+  reads, redirect targets, `setUri` on non-HTTP objects); regression cases added.
+
 ## [1.0.4.5] - 2026-12-12
 
 HTML report branding and client logo.

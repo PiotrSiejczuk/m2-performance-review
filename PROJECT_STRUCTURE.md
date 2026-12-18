@@ -47,6 +47,8 @@ m2-performance-review/
 │   ├── Service/
 │   │   ├── AnalysisRunner.php             # NEW 1.0.4: single orchestration path (review, baseline, mcp)
 │   │   ├── BaselineManager.php            # NEW 1.0.4: baseline storage + comparison
+│   │   ├── ControllerUrlFetchScanner.php  # NEW 1.0.5: tokenizer scan for controllers fetching a request-supplied URL
+│   │   ├── DocrootResolver.php            # NEW 1.0.5: web root from --docroot, config, vhost, else pub/
 │   │   ├── ClientLogoResolver.php         # NEW 1.0.4.5: client logo for the HTML report (option, theme, admin config)
 │   │   ├── HtmlReportRenderer.php         # NEW 1.0.4: interactive single-file HTML report
 │   │   ├── SafeExec.php                   # NEW 1.0.4: external commands with timeouts
@@ -68,7 +70,6 @@ m2-performance-review/
 │   │   ├── ConfigCommandGenerator.php     # fix_magento_config_*.sh
 │   │   ├── DatabaseCommandGenerator.php   # fix_database_issues_*.sh
 │   │   ├── FrontendCommandGenerator.php   # fix_frontend_performance_*.sh
-│   │   ├── SecurityCommandGenerator.php   # Security hardening snippets (not wired into --generate-fix; cleanup in ROADMAP Phase 0)
 │   │   ├── SystemCommandGenerator.php     # fix_system_config_*.sh
 │   │   └── VarnishCommandGenerator.php    # fix_varnish_config_*.sh
 │   │
@@ -85,8 +86,14 @@ m2-performance-review/
 ├── bin/
 │   └── m2-performance.php                 # CLI executable (source install)
 │
+├── tests/
+│   └── run-fixtures.php                   # NEW 1.0.5: dependency-free fixture suite (sources or PHAR)
+│
+├── .github/
+│   └── workflows/ci.yml                   # NEW 1.0.5: fixtures on PHP 8.1/8.4, PHAR build + smoke test
+│
 ├── docs/
-│   └── screenshots/                       # HTML report screenshots (release notes)
+│   └── screenshots/                       # report and terminal screenshots (release notes)
 │
 ├── build-phar.php                         # PHAR build script (+ metadata, .sha256)
 ├── m2-performance.phar                    # Release PHAR

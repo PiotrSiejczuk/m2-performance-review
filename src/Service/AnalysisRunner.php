@@ -44,6 +44,9 @@ class AnalysisRunner
 
     private float $totalExecutionTime = 0.0;
 
+    /** @var Recommendation[] Checklist reminders of the last run; never part of the findings. */
+    private array $checklistItems = [];
+
     private bool $isAdobeCommerce = false;
 
     private ?ToolConfigLoader $toolConfig;
@@ -159,6 +162,33 @@ class AnalysisRunner
     }
 
     /**
+     * Docroot for exposure checks: the CLI value wins over "docroot" in .m2perf.json; with neither,
+     * the analyzer detects it from a readable web server config and falls back to pub/.
+     */
+    public function configureDocroot(?string $cliValue): void
+    {
+        $docroot = $cliValue !== null && trim($cliValue) !== '' ? trim($cliValue) : $this->toolConfig?->getDocroot();
+
+        foreach ($this->allAvailableAnalyzers as $analyzer) {
+            if (method_exists($analyzer, 'setDocroot') === true) {
+                $analyzer->setDocroot($docroot);
+            }
+        }
+    }
+
+    /**
+     * --deep lifts the entry/time caps of the public-file scan.
+     */
+    public function configureDeepScan(bool $isDeep): void
+    {
+        foreach ($this->allAvailableAnalyzers as $analyzer) {
+            if (method_exists($analyzer, 'setDeepScan') === true) {
+                $analyzer->setDeepScan($isDeep);
+            }
+        }
+    }
+
+    /**
      * Analysis mode label stored with baselines for like-for-like comparisons.
      */
     public function getAnalysisMode(): string
@@ -180,7 +210,7 @@ class AnalysisRunner
 
         return match ($profile) {
             'basic' => $this->filterByNames(['config', 'cache', 'redis', 'opcache', 'uptime', 'varnish']),
-            'security' => $this->filterByNames(['security', 'api-security', 'uptime']),
+            'security' => $this->filterByNames(['security', 'api-security', 'modules', 'static-code', 'uptime']),
             default => $this->allAvailableAnalyzers,
         };
     }
@@ -219,10 +249,18 @@ class AnalysisRunner
     ): array {
         $this->collector->clear();
         $this->analyzerTimings = [];
+        $this->checklistItems = [];
 
         $analyzers = $this->resolveProfile($profile);
         if ($areas !== null && count($areas) > 0) {
             $analyzers = $this->filterByNames($areas);
+        }
+
+        // The security profile adds analyzers that also hold performance checks: report only their security rules
+        foreach ($this->allAvailableAnalyzers as $analyzer) {
+            if (method_exists($analyzer, 'setSecurityOnly') === true) {
+                $analyzer->setSecurityOnly($profile === 'security');
+            }
         }
 
         $totalStart = microtime(true);
@@ -252,10 +290,26 @@ class AnalysisRunner
 
         $this->totalExecutionTime = (microtime(true) - $totalStart) * 1000;
 
-        $recommendations = $this->collector->getRecommendations();
+        // Checklist reminders inspect nothing, so they are kept out of scores, exports, baselines and fix scripts
+        $recommendations = [];
+        foreach ($this->collector->getRecommendations() as $rec) {
+            if ($rec->isChecklist() === true) {
+                $this->checklistItems[] = $rec;
+            } else {
+                $recommendations[] = $rec;
+            }
+        }
         usort($recommendations, fn($a, $b) => $b->getPriority() <=> $a->getPriority());
 
         return $recommendations;
+    }
+
+    /**
+     * @return Recommendation[] Generic reminders the last run held back (shown with --checklist).
+     */
+    public function getChecklistItems(): array
+    {
+        return $this->checklistItems;
     }
 
     /**
@@ -294,12 +348,16 @@ class AnalysisRunner
             $weights[Recommendation::PRIORITY_LOW] = $this->toolConfig->getScoringWeight('low', 1.0);
         }
 
+        // A heuristic match still needs a human to confirm it, so it costs less than a proven condition
+        $heuristicFactor = $this->toolConfig !== null ? $this->toolConfig->getScoringWeight('heuristic', 0.5) : 0.5;
+
         $penalty = 0.0;
         $counts = ['high' => 0, 'medium' => 0, 'low' => 0];
 
         foreach ($recommendations as $rec) {
             $priority = $rec->getPriority();
-            $penalty += $weights[$priority] ?? 1.0;
+            $weight = $weights[$priority] ?? 1.0;
+            $penalty += $rec->getEvidence() === Recommendation::EVIDENCE_HEURISTIC ? $weight * $heuristicFactor : $weight;
 
             if ($priority === Recommendation::PRIORITY_HIGH) {
                 $counts['high']++;
@@ -351,6 +409,8 @@ class AnalysisRunner
                     Recommendation::PRIORITY_LOW => 'Low',
                     default => 'Unknown',
                 },
+                'rule_id' => $rec->getRuleId(),
+                'evidence' => $rec->getEvidence(),
                 'title' => $rec->getTitle(),
                 'details' => $rec->getDetails(),
                 'explanation' => $rec->getExplanation(),

@@ -13,14 +13,20 @@ class RecommendationCollector
         string $title,
         int $priority,
         string $details,
-        ?string $explanation = null
+        ?string $explanation = null,
+        ?string $ruleId = null,
+        string $evidence = Recommendation::EVIDENCE_DETECTED
     ): void {
         $this->recommendations[] = new Recommendation(
             $area,
             $title,
             $priority,
             $details,
-            $explanation
+            $explanation,
+            [],
+            [],
+            $ruleId,
+            $evidence
         );
     }
 
@@ -31,7 +37,9 @@ class RecommendationCollector
         string $details,
         array $files,
         ?string $explanation = null,
-        array $metadata = []
+        array $metadata = [],
+        ?string $ruleId = null,
+        string $evidence = Recommendation::EVIDENCE_DETECTED
     ): void {
         $this->recommendations[] = new Recommendation(
             $area,
@@ -40,7 +48,9 @@ class RecommendationCollector
             $details,
             $explanation,
             $files,
-            $metadata
+            $metadata,
+            $ruleId,
+            $evidence
         );
     }
 
@@ -53,7 +63,9 @@ class RecommendationCollector
         int $priority,
         string $details,
         ?string $explanation = null,
-        array $metadata = []
+        array $metadata = [],
+        ?string $ruleId = null,
+        string $evidence = Recommendation::EVIDENCE_DETECTED
     ): void {
         $this->recommendations[] = new Recommendation(
             $area,
@@ -62,7 +74,9 @@ class RecommendationCollector
             $details,
             $explanation,
             [],
-            $metadata
+            $metadata,
+            $ruleId,
+            $evidence
         );
     }
 

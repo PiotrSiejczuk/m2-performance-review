@@ -37,6 +37,8 @@ class BaselineCommand extends Command
             ->addOption('profile', null, InputOption::VALUE_REQUIRED, 'Analysis profile (basic, full, security)', 'full')
             ->addOption('config', null, InputOption::VALUE_REQUIRED, 'Path to .m2perf.json configuration file')
             ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
+            ->addOption('docroot', null, InputOption::VALUE_REQUIRED, 'Web server document root for exposure checks (default: detected from the vhost, else pub/)')
+            ->addOption('deep', null, InputOption::VALUE_NONE, 'Lift the entry and time caps of the public-file scan')
             ->addOption(
                 'allow-dev-mode',
                 null,
@@ -82,6 +84,9 @@ class BaselineCommand extends Command
         );
         $phpUserOption = $input->getOption('php-user');
         $runner->configurePhpUser(is_string($phpUserOption) === true ? $phpUserOption : null);
+        $docrootOption = $input->getOption('docroot');
+        $runner->configureDocroot(is_string($docrootOption) === true ? $docrootOption : null);
+        $runner->configureDeepScan($input->getOption('deep') === true);
         $recommendations = $runner->run((string)$input->getOption('profile'), null, true);
         $serialized = $runner->toArray($recommendations);
         $score = $runner->computeScore($recommendations);
