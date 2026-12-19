@@ -1,6 +1,6 @@
 <?php
 /**
- * M2 Performance Review Tool
+ * M2 Health Check (formerly M2 Performance Review Tool)
  * 
  * @author Piotr Siejczuk
  * @link https://github.com/PiotrSiejczuk

@@ -1,6 +1,8 @@
 # Magento 2 Performance Review Tool - Roadmap
 
-## Current Status: v1.0.5
+## Current Status: v1.0.6
+v1.0.6 M2 Health Check: compatible rename (same build under `m2-health-check.phar` and `m2-performance.phar`), opt-in release lifecycle check (magento.watch).
+
 v1.0.5 security release (rule IDs and evidence classes, checklist tier, docroot-aware exposure checks, key/dump/secret/dev-module/URL-fetch/sandbox checks, CI and a fixture suite).
 
 v1.0.4 feature release (v1.0.4.1 hotfix: Varnish full page cache crash; v1.0.4.2: false-positive and output fixes; v1.0.4.3: file permissions checked as the PHP-FPM user; v1.0.4.4: self-update exit status; v1.0.4.5: HTML report branding and client logo): MCP server, baselines & regression gates, SARIF export, interactive HTML report,
@@ -102,6 +104,10 @@ in a REST API / SaaS surface.
 ---
 
 ## Completed Features
+
+### v1.0.6
+✅ **M2 Health Check** rebrand with legacy names kept (PHAR, source entry point, `review`, exit codes, export keys and file names), per-name self-update asset selection, compatibility test suite
+✅ **Release lifecycle check** (`lifecycle:check`, `review --with-lifecycle`) against magento.watch: opt-in, exact installed version, never green on a failed lookup
 
 ### v1.0.5
 ✅ **Rule IDs and evidence classes** (`detected` / `heuristic` / `checklist`), checklist reminders out of the findings list, baselines keyed by rule ID

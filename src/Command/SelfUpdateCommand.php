@@ -2,6 +2,7 @@
 
 namespace M2Performance\Command;
 
+use M2Performance\Service\ReleaseAssetSelector;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -13,6 +14,9 @@ class SelfUpdateCommand extends Command
 {
     protected static $defaultName = 'self-update';
     
+    // NOTE: the repository is being renamed to m2-health-check. The old path keeps working before and after
+    // the rename (GitHub redirects the API, raw and download URLs), so it is the one URL that is safe in a
+    // release that ships before the rename. Switch to the canonical name once redirects are verified in the field.
     private const GITHUB_API_URL = 'https://api.github.com/repos/PiotrSiejczuk/m2-performance-review/releases/latest';
     private const UPDATE_CHECK_FILE = '.m2-performance-update-check';
     private const RAW_TAG_URL = 'https://github.com/PiotrSiejczuk/m2-performance-review/raw/%s';
@@ -21,7 +25,7 @@ class SelfUpdateCommand extends Command
     {
         $this
             ->setAliases(['selfupdate', 'update'])
-            ->setDescription('Update M2 Performance Tool to the latest version')
+            ->setDescription('Update M2 Health Check to the latest version')
             ->setHelp('This command checks for updates and upgrades the tool to the latest version')
             ->addOption('force', 'f', InputOption::VALUE_NONE, 'Force update even if already on latest version')
             ->addOption('check', null, InputOption::VALUE_NONE, 'Only check for updates without installing')
@@ -32,7 +36,7 @@ class SelfUpdateCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $output->writeln('<info>M2 Performance Tool Self-Update</info>');
+        $output->writeln('<info>M2 Health Check Self-Update</info>');
         $output->writeln('');
         
         // Check if running from PHAR
@@ -58,7 +62,7 @@ class SelfUpdateCommand extends Command
         $output->write('Checking for updates...');
         
         try {
-            $latestRelease = $this->getLatestRelease($input->getOption('channel'));
+            $latestRelease = $this->getLatestRelease($input->getOption('channel'), basename($pharPath));
             $latestVersion = $latestRelease['version'];
             $downloadUrl = $latestRelease['download_url'];
             
@@ -68,7 +72,7 @@ class SelfUpdateCommand extends Command
             if ($input->getOption('check')) {
                 if (version_compare($currentVersion, $latestVersion, '<')) {
                     $output->writeln('<info>An update is available!</info>');
-                    $output->writeln('Run <comment>./m2-performance.phar self-update</comment> to install it.');
+                    $output->writeln('Run <comment>./' . basename($pharPath) . ' self-update</comment> to install it.');
                     return Command::SUCCESS;
                 } else {
                     $output->writeln('<info>You are already using the latest version.</info>');
@@ -163,13 +167,13 @@ class SelfUpdateCommand extends Command
         }
     }
     
-    private function getLatestRelease(string $channel): array
+    private function getLatestRelease(string $channel, string $runningPharName): array
     {
         $context = stream_context_create([
             'http' => [
                 'method' => 'GET',
                 'header' => [
-                    'User-Agent: M2-Performance-Tool',
+                    'User-Agent: M2-Health-Check',
                     'Accept: application/vnd.github.v3+json'
                 ],
                 'timeout' => 30
@@ -188,15 +192,9 @@ class SelfUpdateCommand extends Command
             throw new \RuntimeException('Invalid response from GitHub API');
         }
         
-        // Find PHAR asset
-        $pharAsset = null;
-        foreach ($data['assets'] ?? [] as $asset) {
-            // str_ends_with: m2-performance.phar.sha256 must not be picked as the PHAR
-            if (str_ends_with((string)$asset['name'], '.phar') === true) {
-                $pharAsset = $asset;
-                break;
-            }
-        }
+        // The asset with the running PHAR's own name (two names since 1.0.6, same bytes), else the first PHAR
+        $selected = ReleaseAssetSelector::select($data['assets'] ?? [], $runningPharName);
+        $pharAsset = $selected['phar'];
         
         // Releases up to v1.0.3 publish the PHAR in the tagged tree only (no
         // release asset). Fall back to the raw tagged file and its committed
@@ -215,15 +213,8 @@ class SelfUpdateCommand extends Command
             ];
         }
 
-        // Locate a SHA-256 checksum asset published alongside the PHAR
-        // (e.g. m2-performance.phar.sha256 or checksums.sha256)
-        $checksumAsset = null;
-        foreach ($data['assets'] ?? [] as $asset) {
-            if (str_ends_with($asset['name'], '.sha256') === true) {
-                $checksumAsset = $asset;
-                break;
-            }
-        }
+        // SHA-256 checksum asset published alongside the PHAR (<phar name>.sha256 or a single legacy file)
+        $checksumAsset = $selected['checksum'];
 
         return [
             'version' => ltrim($data['tag_name'], 'v'),
@@ -244,7 +235,7 @@ class SelfUpdateCommand extends Command
             'http' => [
                 'method' => 'GET',
                 'header' => [
-                    'User-Agent: M2-Performance-Tool'
+                    'User-Agent: M2-Health-Check'
                 ],
                 'timeout' => 300
             ]
@@ -359,7 +350,7 @@ class SelfUpdateCommand extends Command
         $context = stream_context_create([
             'http' => [
                 'method' => 'GET',
-                'header' => ['User-Agent: m2-performance-review'],
+                'header' => ['User-Agent: m2-health-check'],
                 'timeout' => 15,
             ],
         ]);

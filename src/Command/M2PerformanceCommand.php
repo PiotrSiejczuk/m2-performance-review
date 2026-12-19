@@ -81,7 +81,7 @@ class M2PerformanceCommand extends Command
     {
         $this
             ->setAliases(['review'])
-            ->setDescription('Analyze Magento 2 performance and provide recommendations')
+            ->setDescription('Review a Magento 2 store (performance, security, configuration) and provide recommendations')
             ->setHelp('Analyzes Magento 2 configuration, security, caching, and provides actionable recommendations.')
             ->addOption('areas', 'a', InputOption::VALUE_REQUIRED, 'Comma-separated list of areas to analyze')
             ->addOption('export', 'e', InputOption::VALUE_REQUIRED, 'Export results to file (json, csv, html, markdown, sarif)')
@@ -100,6 +100,8 @@ class M2PerformanceCommand extends Command
             ->addOption('php-user', null, InputOption::VALUE_REQUIRED, 'PHP-FPM user for file-permission checks (default: auto-detect)')
             ->addOption('docroot', null, InputOption::VALUE_REQUIRED, 'Web server document root for exposure checks (default: detected from the vhost, else pub/)')
             ->addOption('deep', null, InputOption::VALUE_NONE, 'Lift the entry and time caps of the public-file scan')
+            ->addOption('with-lifecycle', null, InputOption::VALUE_NONE, 'Also check the installed Magento version against magento.watch (release lifecycle, open security bulletins). Uses the network.')
+            ->addOption('offline', null, InputOption::VALUE_NONE, 'With --with-lifecycle: use cached magento.watch data only, no request')
             ->addOption('checklist', null, InputOption::VALUE_NONE, 'Also list generic checklist reminders (informational: never scored, exported or baselined)')
             ->addOption('client-logo', null, InputOption::VALUE_REQUIRED, 'Client logo for the HTML report: svg/png/jpg/gif/webp file, or "none" (default: the store logo)')
             ->addOption('continue-on-error', null, InputOption::VALUE_NONE, 'Continue analysis when an individual analyzer fails (CI/CD friendly)');
@@ -144,6 +146,10 @@ class M2PerformanceCommand extends Command
         $this->docroot = is_string($docrootOption) === true ? $docrootOption : null;
         $this->isDeepScan = $input->getOption('deep') === true;
         $this->runner = $this->createRunner();
+        $withLifecycle = $input->getOption('with-lifecycle') === true;
+        if ($withLifecycle === true) {
+            $this->runner->enableLifecycle($input->getOption('offline') === true);
+        }
 
         $selected = $this->resolveSelectedAnalyzers($profile, $input->getOption('areas'));
         if (count($selected) === 0) {
@@ -158,8 +164,17 @@ class M2PerformanceCommand extends Command
             return Command::INVALID;
         }
 
+        // After the empty check, so a mistyped --areas is still rejected when --with-lifecycle is set
+        if ($withLifecycle === true && in_array('lifecycle', $selected, true) === false) {
+            $selected[] = 'lifecycle';
+        }
+
         if ($input->getOption('watch')) {
-            return $this->runWatchMode($profile, $selected, $output);
+            if ($withLifecycle === true) {
+                $output->writeln('<comment>Note: --with-lifecycle is not applied in --watch mode (use lifecycle:check).</comment>');
+            }
+
+            return $this->runWatchMode($profile, array_values(array_diff($selected, ['lifecycle'])), $output);
         }
 
         if ($input->getOption('async')) {
@@ -167,6 +182,7 @@ class M2PerformanceCommand extends Command
         }
 
         $this->runAnalysis($profile, $selected, $input->getOption('continue-on-error') === true, $output);
+        $this->renderLifecycleStatus($output);
 
         $recommendations = $this->lastRecommendations;
 
@@ -608,7 +624,7 @@ class M2PerformanceCommand extends Command
 
     private function generateMarkdownReport(array $data): string
     {
-        $md = "# Magento 2 Performance Analysis Report\n\n";
+        $md = "# Magento 2 Health Check Report\n\n";
         $md .= "Generated: " . date('Y-m-d H:i:s') . "\n\n";
 
         // Group by area
@@ -965,12 +981,29 @@ class M2PerformanceCommand extends Command
         }
     }
 
+    private function renderLifecycleStatus(OutputInterface $output): void
+    {
+        $lifecycle = $this->runner->getLifecycleResult();
+        if ($lifecycle === null) {
+            return;
+        }
+
+        // Always printed: an unavailable check must not look like a clean one
+        $output->writeln(sprintf(
+            '<comment>Lifecycle (magento.watch):</comment> %s%s',
+            $lifecycle['status'],
+            isset($lifecycle['version']) ? ' - ' . $lifecycle['version'] : ''
+        ));
+    }
+
     private function renderHeader(OutputInterface $output): void
     {
         $output->writeln('');
-        $output->writeln('<bg=blue;fg=white>                                                    </>');
-        $output->writeln('<bg=blue;fg=white>   🚀 Magento 2 Performance Review Tool v'.$this->toolVersion.' 🚀   </>');
-        $output->writeln('<bg=blue;fg=white>                                                    </>');
+        // Blank bar width = visible width of the title line (emoji count as two cells)
+        $blank = '<bg=blue;fg=white>' . str_repeat(' ', 29 + strlen($this->toolVersion)) . '</>';
+        $output->writeln($blank);
+        $output->writeln('<bg=blue;fg=white>   🚀 M2 Health Check v'.$this->toolVersion.' 🚀   </>');
+        $output->writeln($blank);
 
         // Show dev mode status if applicable
         if ($this->isDevModeAware && $this->magentoMode === 'developer') {
@@ -981,12 +1014,13 @@ class M2PerformanceCommand extends Command
         $output->writeln('');
 
         $logo = <<<'LOGO'
-  __  __ ____    ____            __                                        
- |  \/  |___ \  |  _ \ ___ _ __ / _| ___  _ __ _ __ ___   __ _ _ __   ___ ___
- | |\/| | __) | | |_) / _ \ '__| |_ / _ \| '__| '_ ` _ \ / _` | '_ \ / __/ _ \
- | |  | |/ __/  |  __/  __/ |  |  _| (_) | |  | | | | | | (_| | | | | (_|  __/
- |_|  |_|_____| |_|   \___|_|  |_|  \___/|_|  |_| |_| |_|\__,_|_| |_|\___\___|
+  __  __ ____    _   _            _ _   _       ____ _               _    
+ |  \/  |___ \  | | | | ___  __ _| | |_| |__   / ___| |__   ___  ___| | __
+ | |\/| | __) | | |_| |/ _ \/ _` | | __| '_ \ | |   | '_ \ / _ \/ __| |/ /
+ | |  | |/ __/  |  _  |  __/ (_| | | |_| | | || |___| | | |  __/ (__|   < 
+ |_|  |_|_____| |_| |_|\___|\__,_|_|\__|_| |_| \____|_| |_|\___|\___|_|\_\
  
+                         formerly M2 Performance Review
                            by Piotr Siejczuk: https://github.com/PiotrSiejczuk
 LOGO;
         $output->writeln($logo);

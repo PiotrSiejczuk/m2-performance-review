@@ -190,23 +190,47 @@ STUB;
         $size = round(filesize($pharFile) / 1024 / 1024, 2);
         fwrite(STDOUT, "\n✅ PHAR created successfully: $pharFile ({$size} MB)\n");
 
-        // Checksum consumed by self-update (release asset or raw tagged file)
-        $checksumFile = $pharFile . '.sha256';
-        file_put_contents($checksumFile, hash_file('sha256', $pharFile) . "  m2-performance.phar\n");
-        fwrite(STDOUT, "✅ SHA-256 written: $checksumFile\n");
-        
-        // Test execution
-        fwrite(STDOUT, "\nTesting PHAR execution...\n");
-        $output = [];
-        $return = 0;
-        exec('php ' . escapeshellarg($pharFile) . ' --version 2>&1', $output, $return);
-        
-        if ($return === 0) {
-            fwrite(STDOUT, "✅ Execution test passed\n");
-            fwrite(STDOUT, "   " . implode("\n   ", $output) . "\n");
-        } else {
-            fwrite(STDERR, "❌ Execution test failed\n");
-            fwrite(STDERR, "   " . implode("\n   ", $output) . "\n");
+        // NOTE: M2 Health Check (formerly M2 Performance Review Tool) ships the same bytes under two
+        // names. The PHAR maps a fixed alias, so it does not depend on its file name, and existing
+        // installs keep updating m2-performance.phar in place.
+        $healthCheckPhar = $binDir . '/m2-health-check.phar';
+        if (!copy($pharFile, $healthCheckPhar)) {
+            fwrite(STDERR, "❌ Could not create $healthCheckPhar\n");
+            exit(1);
+        }
+        chmod($healthCheckPhar, 0755);
+
+        // One checksum file per PHAR, consumed by self-update (release asset or raw tagged file).
+        // NOTE: both files list both names. Clients up to 1.0.5 take the first .phar and the first .sha256 of a
+        // release and need a manifest line naming that PHAR, so this keeps every pairing valid whatever order
+        // GitHub returns the assets in. The bytes are identical, so the hash is the same.
+        $hash = hash_file('sha256', $pharFile);
+        $manifest = $hash . '  ' . basename($pharFile) . "\n" . $hash . '  ' . basename($healthCheckPhar) . "\n";
+        foreach ([$pharFile, $healthCheckPhar] as $builtPhar) {
+            $checksumFile = $builtPhar . '.sha256';
+            file_put_contents($checksumFile, $manifest);
+            fwrite(STDOUT, "✅ SHA-256 written: $checksumFile\n");
+        }
+
+        // Test execution under both names
+        $executionFailed = false;
+        foreach ([$pharFile, $healthCheckPhar] as $builtPhar) {
+            fwrite(STDOUT, "\nTesting PHAR execution (" . basename($builtPhar) . ")...\n");
+            $output = [];
+            $return = 0;
+            exec('php ' . escapeshellarg($builtPhar) . ' --version 2>&1', $output, $return);
+
+            if ($return === 0) {
+                fwrite(STDOUT, "✅ Execution test passed\n");
+                fwrite(STDOUT, "   " . implode("\n   ", $output) . "\n");
+            } else {
+                $executionFailed = true;
+                fwrite(STDERR, "❌ Execution test failed\n");
+                fwrite(STDERR, "   " . implode("\n   ", $output) . "\n");
+            }
+        }
+        if ($executionFailed) {
+            exit(1);
         }
     } else {
         fwrite(STDERR, "\n❌ PHAR verification failed\n");

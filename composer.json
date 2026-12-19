@@ -1,9 +1,9 @@
 {
   "name": "piotrsiejczuk/m2-performance-review",
-  "description": "Comprehensive Magento 2 Performance Review and Optimization Tool",
+  "description": "M2 Health Check (formerly M2 Performance Review Tool): performance, security, configuration and operational checks for Magento 2 / Adobe Commerce",
   "type": "project",
   "license": "GPL-3.0",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "authors": [
     {
       "name": "Piotr Siejczuk",
@@ -13,6 +13,7 @@
   ],
   "keywords": [
     "magento2",
+    "health-check",
     "performance",
     "optimization",
     "analysis",
@@ -21,10 +22,10 @@
     "opcache",
     "varnish"
   ],
-  "homepage": "https://github.com/PiotrSiejczuk/m2-performance-review",
+  "homepage": "https://github.com/PiotrSiejczuk/m2-health-check",
   "support": {
-    "issues": "https://github.com/PiotrSiejczuk/m2-performance-review/issues",
-    "source": "https://github.com/PiotrSiejczuk/m2-performance-review"
+    "issues": "https://github.com/PiotrSiejczuk/m2-health-check/issues",
+    "source": "https://github.com/PiotrSiejczuk/m2-health-check"
   },
   "require": {
     "php": ">=8.0",
@@ -60,7 +61,8 @@
     }
   },
   "bin": [
-    "bin/m2-performance"
+    "bin/m2-health-check.php",
+    "bin/m2-performance.php"
   ],
   "scripts": {
     "test": "vendor/bin/phpunit",

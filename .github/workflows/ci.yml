@@ -54,18 +54,24 @@ jobs:
       - name: Build PHAR
         run: php build-phar.php
 
-      - name: Smoke test
+      - name: Smoke test (both names, same bytes)
         run: |
-          php bin/m2-performance.phar --version
-          php bin/m2-performance.phar review --help | grep -q -- '--client-logo'
-          (cd bin && sha256sum -c m2-performance.phar.sha256)
+          for name in m2-performance m2-health-check; do
+            php bin/$name.phar --version
+            php bin/$name.phar review --help | grep -q -- '--client-logo'
+            php bin/$name.phar lifecycle:check --help | grep -q -- '--offline'
+            (cd bin && sha256sum -c $name.phar.sha256)
+          done
+          cmp bin/m2-performance.phar bin/m2-health-check.phar
 
       - name: Fixture suite (PHAR)
         run: php tests/run-fixtures.php bin/m2-performance.phar
 
       - uses: actions/upload-artifact@v4
         with:
-          name: m2-performance-phar
+          name: m2-health-check-phar
           path: |
             bin/m2-performance.phar
             bin/m2-performance.phar.sha256
+            bin/m2-health-check.phar
+            bin/m2-health-check.phar.sha256

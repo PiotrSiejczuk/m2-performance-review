@@ -51,3 +51,6 @@ docker-compose.yml
 
 # Monitoring
 /monitoring-data/
+
+# Personal notes (ideas, brainstorming, data dumps)
+/notes/
