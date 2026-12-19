@@ -12,10 +12,16 @@
 
 declare(strict_types=1);
 
+use M2Performance\Analyzer\LifecycleAnalyzer;
+use M2Performance\Helper\RecommendationCollector;
 use M2Performance\Model\Recommendation;
 use M2Performance\Service\AnalysisRunner;
 use M2Performance\Service\BaselineManager;
 use M2Performance\Service\DocrootResolver;
+use M2Performance\Service\InstalledMagentoVersion;
+use M2Performance\Service\LifecycleDataUnavailable;
+use M2Performance\Service\MagentoWatchClient;
+use M2Performance\Service\ReleaseAssetSelector;
 use M2Performance\Service\SarifExporter;
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -495,6 +501,453 @@ inProcess('M3 vhost root is read, with and without the MAGE_ROOT variable', stat
     }
     if ($none['source'] !== 'default') {
         $problems[] = 'a vhost for another shop was used: ' . json_encode($none);
+    }
+
+    return $problems;
+}, $results);
+
+// ---------------------------------------------------------------- compatibility: legacy and new names
+// The same build is reachable under two names. Everything a script can observe must match.
+$entries = [];
+if (str_ends_with($tool, '.phar') === true) {
+    foreach (['m2-performance.phar', 'm2-health-check.phar'] as $name) {
+        mkdir($work . '/entries', 0777, true);
+        copy($tool, $work . '/entries/' . $name);
+        chmod($work . '/entries/' . $name, 0755);
+        $entries[$name] = $work . '/entries/' . $name;
+    }
+} else {
+    foreach (['m2-performance.php', 'm2-health-check.php'] as $name) {
+        $entries[$name] = dirname($tool) . '/' . $name;
+    }
+}
+[$legacyEntry, $newEntry] = array_values($entries);
+
+/**
+ * @param string[] $args
+ * @return array{out: string, exit: int}
+ */
+function runEntry(string $entry, array $args, string $cwd): array
+{
+    if (is_dir($cwd) === false) {
+        mkdir($cwd, 0777, true);
+    }
+    $process = proc_open(
+        array_merge([PHP_BINARY, $entry], $args),
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $cwd,
+        ['PATH' => (string)getenv('PATH'), 'HOME' => $cwd]
+    );
+    $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+
+    return ['out' => $out, 'exit' => proc_close($process)];
+}
+
+inProcess('C1 --version is identical under both names and carries the new product name', static function () use ($legacyEntry, $newEntry, $work): array {
+    $old = runEntry($legacyEntry, ['--version'], $work . '/c1');
+    $new = runEntry($newEntry, ['--version'], $work . '/c1');
+    $problems = [];
+    if ($old !== $new) {
+        $problems[] = 'differs: ' . json_encode([$old, $new]);
+    }
+    if ($new['exit'] !== 0 || str_contains($new['out'], 'M2 Health Check') === false) {
+        $problems[] = 'unexpected version output: ' . trim($new['out']);
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('C1 review gives the same findings, filenames and exit code under both names', static function () use ($legacyEntry, $newEntry, $work): array {
+    $root = buildFixture($work . '/c-parity', ['pub/backup.sql' => 'x', 'app/code/Acme/TestsUtil/registration.php' => '<?php'], ['Acme_TestsUtil' => 1]);
+    $case = ['areas' => 'security,modules'];
+    $old = runCli($legacyEntry, $root, $case);
+    $new = runCli($newEntry, $root, $case);
+    $problems = [];
+    foreach ([['legacy', $old], ['new', $new]] as [$label, $run]) {
+        // runCli only reports a report when the default m2_performance_report_*.json file name was written
+        if ($run['hasReport'] === false || $run['exit'] !== 0) {
+            $problems[] = "$label name: exit {$run['exit']}, report " . ($run['hasReport'] ? 'written' : 'missing under the default file name');
+        }
+    }
+    $normalise = static fn(array $findings): string => json_encode(array_map(
+        static fn(array $f): array => array_diff_key($f, ['timestamp' => 1, 'generated_at' => 1]),
+        $findings
+    ));
+    if ($normalise($old['findings']) !== $normalise($new['findings'])) {
+        $problems[] = 'findings differ between the two names';
+    }
+    if (count($old['findings']) === 0) {
+        $problems[] = 'fixture produced no findings, so the comparison proves nothing';
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('C1 exit codes for bad option and missing Magento path match under both names', static function () use ($legacyEntry, $newEntry, $work): array {
+    $problems = [];
+    foreach ([['--no-such-option'], ['--magento-root=/nonexistent-' . getmypid()]] as $args) {
+        $old = runEntry($legacyEntry, array_merge(['review', '--no-interaction'], $args), $work . '/c-exit');
+        $new = runEntry($newEntry, array_merge(['review', '--no-interaction'], $args), $work . '/c-exit');
+        if ($old['exit'] !== $new['exit'] || $new['exit'] === 0) {
+            $problems[] = implode(' ', $args) . ": exit {$old['exit']} vs {$new['exit']}";
+        }
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('C1 a baseline saved under one name compares clean under the other', static function () use ($legacyEntry, $newEntry, $work): array {
+    $root = buildFixture($work . '/c-baseline', ['pub/backup.sql' => 'x']);
+    $save = runEntry($legacyEntry, ['baseline', '--magento-root=' . $root, '--save=compat', '--profile=security', '-n'], $work . '/c-bl-cwd');
+    $compare = runEntry($newEntry, ['baseline', '--magento-root=' . $root, '--compare=compat', '--profile=security', '--fail-on-regression', '-n'], $work . '/c-bl-cwd');
+    $problems = [];
+    if ($save['exit'] !== 0 || is_file($root . '/var/m2-performance/baselines/compat.json') === false) {
+        $problems[] = 'save failed or wrote elsewhere than var/m2-performance/baselines: ' . trim(substr($save['out'], -200));
+    }
+    if ($compare['exit'] !== 0) {
+        $problems[] = 'compare under the new name failed: ' . trim(substr($compare['out'], -300));
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('C1 machine-readable names stay put (SARIF driver, MCP-facing rule ids, report file prefix)', static function () use ($work): array {
+    $sarif = json_decode((new SarifExporter($work))->export([['area' => 'cache', 'priority_label' => 'Low', 'title' => 'T', 'details' => 'd', 'rule_id' => 'R', 'evidence' => 'detected']], '0'), true);
+
+    return ($sarif['runs'][0]['tool']['driver']['name'] ?? '') === 'M2PerformanceReview' ? [] : ['SARIF driver name changed: ' . ($sarif['runs'][0]['tool']['driver']['name'] ?? 'none')];
+}, $results);
+
+// ---------------------------------------------------------------- self-update: which release asset belongs to which PHAR
+$asset = static fn(string $name): array => ['name' => $name, 'browser_download_url' => 'https://example.invalid/' . $name, 'size' => 1];
+$dualOrder = [$asset('m2-performance.phar'), $asset('m2-performance.phar.sha256'), $asset('m2-health-check.phar'), $asset('m2-health-check.phar.sha256')];
+
+inProcess('U1 a legacy-named PHAR updates in place with the legacy asset and its own checksum', static function () use ($dualOrder): array {
+    $pick = ReleaseAssetSelector::select($dualOrder, 'm2-performance.phar');
+
+    return [$pick['phar']['name'] ?? null, $pick['checksum']['name'] ?? null] === ['m2-performance.phar', 'm2-performance.phar.sha256'] ? [] : [json_encode($pick)];
+}, $results);
+
+inProcess('U1 a new-named PHAR takes the new asset even when it is listed last', static function () use ($dualOrder): array {
+    $pick = ReleaseAssetSelector::select($dualOrder, 'm2-health-check.phar');
+
+    return [$pick['phar']['name'] ?? null, $pick['checksum']['name'] ?? null] === ['m2-health-check.phar', 'm2-health-check.phar.sha256'] ? [] : [json_encode($pick)];
+}, $results);
+
+inProcess('U1 an unknown local name falls back to the first PHAR and its checksum', static function () use ($dualOrder): array {
+    $pick = ReleaseAssetSelector::select($dualOrder, 'm2hc.phar');
+
+    return [$pick['phar']['name'] ?? null, $pick['checksum']['name'] ?? null] === ['m2-performance.phar', 'm2-performance.phar.sha256'] ? [] : [json_encode($pick)];
+}, $results);
+
+inProcess('U1 a release with a single legacy PHAR still serves a new-named PHAR', static function () use ($asset): array {
+    $pick = ReleaseAssetSelector::select([$asset('m2-performance.phar'), $asset('m2-performance.phar.sha256')], 'm2-health-check.phar');
+
+    return [$pick['phar']['name'] ?? null, $pick['checksum']['name'] ?? null] === ['m2-performance.phar', 'm2-performance.phar.sha256'] ? [] : [json_encode($pick)];
+}, $results);
+
+inProcess('U1 a release without a PHAR asset selects nothing (raw-tag fallback stays in the command)', static function () use ($asset): array {
+    $pick = ReleaseAssetSelector::select([$asset('notes.txt')], 'm2-performance.phar');
+
+    return $pick === ['phar' => null, 'checksum' => null] ? [] : [json_encode($pick)];
+}, $results);
+
+// Clients up to 1.0.5 take the first .phar and the first .sha256 of a release and need a manifest line naming that
+// PHAR. Both manifests therefore list both names (same bytes, same hash), so every pairing verifies.
+$builtDir = dirname(__DIR__) . '/bin';
+if (is_file($builtDir . '/m2-performance.phar') === true && is_file($builtDir . '/m2-health-check.phar') === true) {
+    foreach (['m2-performance.phar', 'm2-health-check.phar'] as $manifestOwner) {
+        inProcess("U1 $manifestOwner.sha256 verifies both PHAR names, whichever pairing an old client makes", static function () use ($builtDir, $manifestOwner): array {
+            $lines = array_filter(array_map('trim', explode("\n", (string)file_get_contents($builtDir . '/' . $manifestOwner . '.sha256'))));
+            $problems = [];
+            foreach (['m2-performance.phar', 'm2-health-check.phar'] as $name) {
+                $want = hash_file('sha256', $builtDir . '/' . $name) . '  ' . $name;
+                if (in_array($want, $lines, true) === false) {
+                    $problems[] = "no line '$want'";
+                }
+            }
+
+            return $problems;
+        }, $results);
+    }
+} else {
+    $results['skip']++;
+    echo "SKIP  U1 checksum manifests (PHARs are not built here)\n";
+}
+
+// ---------------------------------------------------------------- lifecycle (magento.watch), opt-in
+$lock = static fn(array $packages): string => json_encode(['packages' => array_map(static fn(string $n, string $v): array => ['name' => $n, 'version' => $v], array_keys($packages), $packages)]);
+$release = static fn(string $version, bool $eol, string $status, array $bulletins = [], ?string $recommended = null, ?string $label = null): string => json_encode(['data' => [
+    'version' => $version, 'releaseDate' => '2024-10-08', 'eolDate' => '2027-05-31', 'isEOLVersion' => $eol, 'isLatestVersion' => false,
+    'security' => ['status' => $status, 'recommendedVersion' => $recommended, 'fixedBy' => [], 'vulnerableTo' => $bulletins],
+]]);
+$bulletin = static fn(string $id, string $severity): array => ['id' => $id, 'severity' => $severity, 'publishedDate' => '2026-10-13', 'cves' => ['CVE-1', 'CVE-2'], 'fixedIn' => null, 'isolatedPatches' => []];
+
+/** Fake transport that records the URLs it was asked for. */
+$transport = static function (int $status, string $body, array &$calls): callable {
+    return static function (string $url) use ($status, $body, &$calls): array {
+        $calls[] = $url;
+
+        return ['status' => $status, 'body' => $body];
+    };
+};
+
+/**
+ * @return array{result: array<string, mixed>, findings: Recommendation[], calls: string[]}
+ */
+$lifecycleRun = static function (string $root, callable $makeTransport, bool $offline = false): array {
+    $calls = [];
+    $collector = new RecommendationCollector();
+    $analyzer = new LifecycleAnalyzer($root, $collector, $offline, new MagentoWatchClient($root, $makeTransport($calls), 'test'));
+    $analyzer->analyze();
+
+    return ['result' => $analyzer->getResult(), 'findings' => $collector->getRecommendations(), 'calls' => $calls];
+};
+
+inProcess('L1 distribution and exact version come from composer.lock, not from a constraint', static function () use ($work, $lock): array {
+    $cases = [
+        'ee' => [['magento/product-enterprise-edition' => '2.4.8-p2', 'magento/magento2-base' => '2.4.8-p2'], ['magento-commerce', '2.4.8-p2']],
+        'ce' => [['magento/product-community-edition' => 'v2.4.7-p3'], ['magento-community', '2.4.7-p3']],
+        'os' => [['mage-os/product-community-edition' => '2.4.8-p1'], ['mage-os', '2.4.8-p1']],
+        'base-ee' => [['magento/magento2-base' => '2.4.6-p5', 'magento/magento2-ee-base' => '2.4.6-p5'], ['magento-commerce', '2.4.6-p5']],
+        'base-ce' => [['magento/magento2-base' => '2.4.6-p5'], ['magento-community', '2.4.6-p5']],
+    ];
+    $problems = [];
+    foreach ($cases as $name => [$packages, $want]) {
+        $root = $work . '/lc-' . $name;
+        writeFile($root . '/composer.lock', $lock($packages));
+        $got = (new InstalledMagentoVersion())->detect($root);
+        if ([$got['distribution'] ?? null, $got['version'] ?? null] !== $want) {
+            $problems[] = "$name: " . json_encode($got);
+        }
+    }
+    writeFile($work . '/lc-constraint/composer.json', '{"require":{"magento/product-community-edition":"^2.4"}}');
+    if ((new InstalledMagentoVersion())->detect($work . '/lc-constraint') !== null) {
+        $problems[] = 'a composer.json constraint was taken for an installed version';
+    }
+    writeFile($work . '/lc-installed/vendor/composer/installed.json', json_encode(['packages' => [['name' => 'magento/product-community-edition', 'version' => '2.4.7']]]));
+    if (((new InstalledMagentoVersion())->detect($work . '/lc-installed')['version'] ?? null) !== '2.4.7') {
+        $problems[] = 'installed.json fallback not used';
+    }
+
+    return $problems;
+}, $results);
+
+$lifecycleRoot = static function (string $name, string $version = '2.4.7-p3') use ($work, $lock): string {
+    $root = buildFixture($work . '/' . $name);
+    writeFile($root . '/composer.lock', $lock(['magento/product-community-edition' => $version]));
+
+    return $root;
+};
+
+inProcess('L1 a secure supported release gives no finding', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-secure'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'secure'), $calls));
+
+    return $run['result']['status'] === 'SUPPORTED' && $run['findings'] === [] ? [] : [json_encode($run['result']['status']) . ' findings=' . count($run['findings'])];
+}, $results);
+
+inProcess('L1 open critical bulletins on a supported line: High, evidence detected, newest patch named', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release, $bulletin): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-vuln'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'vulnerable', [$bulletin('APSB-1', 'critical')], '2.4.7-p10'), $calls));
+    $f = $run['findings'][0] ?? null;
+    $problems = [];
+    if ($run['result']['status'] !== 'OUTDATED_PATCH' || $f === null) {
+        return ['status ' . $run['result']['status']];
+    }
+    if ($f->getRuleId() !== 'LIFECYCLE-OPEN-BULLETINS' || $f->getPriority() !== Recommendation::PRIORITY_HIGH || $f->getEvidence() !== 'detected') {
+        $problems[] = 'finding shape ' . $f->getRuleId();
+    }
+    if (str_contains($f->getDetails(), '2.4.7-p10') === false || str_contains($f->getDetails(), 'magento.watch') === false) {
+        $problems[] = 'recommended version or provenance missing from details';
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L1 non-critical bulletins are Medium', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release, $bulletin): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-vuln-m'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'vulnerable', [$bulletin('APSB-2', 'moderate')]), $calls));
+
+    return ($run['findings'][0] ?? null)?->getPriority() === Recommendation::PRIORITY_MEDIUM ? [] : ['not Medium'];
+}, $results);
+
+inProcess('L1 an end-of-life release is High', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-eol', '2.4.3'), static fn(array &$calls) => $transport(200, $release('2.4.3', true, 'eol'), $calls));
+    $f = $run['findings'][0] ?? null;
+
+    return $run['result']['status'] === 'EOL' && $f !== null && $f->getRuleId() === 'LIFECYCLE-EOL' && $f->getPriority() === Recommendation::PRIORITY_HIGH ? [] : ['status ' . $run['result']['status']];
+}, $results);
+
+foreach ([
+    'an unknown version (404) is UNKNOWN' => [404, '{"error":"not found"}', 'UNKNOWN', 'LIFECYCLE-UNKNOWN'],
+    'a server error is UNAVAILABLE' => [500, 'oops', 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a rate limit is UNAVAILABLE' => [429, 'slow down', 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'malformed JSON is UNAVAILABLE' => [200, '<html>nope</html>', 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a payload for another version is UNAVAILABLE' => [200, null, 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a payload without security data is UNAVAILABLE' => [200, '{"data":{"version":"2.4.7-p3","isEOLVersion":false}}', 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a security status of "unknown" is UNKNOWN, not an open-bulletins finding' => [200, $release('2.4.7-p3', false, 'unknown'), 'UNKNOWN', 'LIFECYCLE-UNKNOWN'],
+    'a vulnerable verdict without any bulletin is UNAVAILABLE' => [200, $release('2.4.7-p3', false, 'vulnerable'), 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a secure verdict that lists bulletins is UNAVAILABLE' => [200, $release('2.4.7-p3', false, 'secure', [$bulletin('APSB26-1', 'critical')]), 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a bulletin id carrying an escape sequence is UNAVAILABLE' => [200, $release('2.4.7-p3', false, 'vulnerable', [$bulletin("APSB26-1\e]0;PWNED\x07", 'critical')]), 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a severity carrying console markup is UNAVAILABLE' => [200, $release('2.4.7-p3', false, 'vulnerable', [$bulletin('APSB26-2', '<href=https://example.invalid>x</>')]), 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+    'a bulletin that is not an object is UNAVAILABLE' => [200, $release('2.4.7-p3', false, 'vulnerable', ['APSB26-3']), 'UNAVAILABLE', 'LIFECYCLE-UNAVAILABLE'],
+] as $name => [$status, $body, $want, $rule]) {
+    inProcess("L1 $name, and is a checklist reminder, never a healthy verdict", static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release, $status, $body, $want, $rule, $name): array {
+        $body ??= $release('9.9.9', false, 'secure');
+        $run = $lifecycleRun($lifecycleRoot('lc-bad-' . md5($name)), static fn(array &$calls) => $transport($status, $body, $calls));
+        $f = $run['findings'][0] ?? null;
+
+        return $run['result']['status'] === $want && $f !== null && $f->getRuleId() === $rule && $f->isChecklist() === true
+            ? [] : ['status ' . $run['result']['status'] . ', rule ' . ($f?->getRuleId() ?? 'none')];
+    }, $results);
+}
+
+inProcess('L1 a transport failure is UNAVAILABLE', static function () use ($lifecycleRun, $lifecycleRoot): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-down'), static fn(array &$calls) => static function (string $url) use (&$calls): array {
+        $calls[] = $url;
+        throw new LifecycleDataUnavailable('request failed: timeout', LifecycleDataUnavailable::UNAVAILABLE);
+    });
+
+    return $run['result']['status'] === 'UNAVAILABLE' ? [] : ['status ' . $run['result']['status']];
+}, $results);
+
+inProcess('L1 a version string that could alter the URL is never sent', static function () use ($lifecycleRun, $work, $lock, $transport, $release): array {
+    $root = buildFixture($work . '/lc-inject');
+    writeFile($root . '/composer.lock', $lock(['magento/product-community-edition' => '2.4.7/../../x?y=1']));
+    $run = $lifecycleRun($root, static fn(array &$calls) => $transport(200, $release('2.4.7', false, 'secure'), $calls));
+
+    return $run['calls'] === [] && $run['result']['status'] === 'UNKNOWN' ? [] : ['calls ' . json_encode($run['calls']) . ' status ' . $run['result']['status']];
+}, $results);
+
+inProcess('L1 only distribution and version leave the machine, to the fixed host', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release): array {
+    $run = $lifecycleRun($lifecycleRoot('lc-url'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'secure'), $calls));
+
+    return $run['calls'] === ['https://magento.watch/api/v1/magento-community/versions/2.4.7-p3'] ? [] : [json_encode($run['calls'])];
+}, $results);
+
+inProcess('L1 the answer is cached for a day and --offline serves only the cache', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release): array {
+    $root = $lifecycleRoot('lc-cache');
+    $problems = [];
+    $first = $lifecycleRun($root, static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'secure'), $calls));
+    $second = $lifecycleRun($root, static fn(array &$calls) => $transport(500, 'down', $calls));
+    $offline = $lifecycleRun($root, static fn(array &$calls) => $transport(500, 'down', $calls), true);
+    if (count($first['calls']) !== 1 || $second['calls'] !== [] || $second['result']['status'] !== 'SUPPORTED') {
+        $problems[] = 'second run did not come from the cache';
+    }
+    if ($offline['calls'] !== [] || $offline['result']['status'] !== 'SUPPORTED') {
+        $problems[] = 'offline run did not use the cache';
+    }
+    $cold = $lifecycleRun($lifecycleRoot('lc-cold'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'secure'), $calls), true);
+    if ($cold['calls'] !== [] || $cold['result']['status'] !== 'UNAVAILABLE') {
+        $problems[] = 'offline without a cache must be UNAVAILABLE and make no request, got ' . $cold['result']['status'];
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L1 any unexpected error while checking is UNAVAILABLE and never escapes or reads as healthy', static function () use ($lifecycleRun, $lifecycleRoot): array {
+    $problems = [];
+    $broken = [
+        'a transport that throws a RuntimeException' => static fn(string $url): array => throw new \RuntimeException('boom'),
+        'a transport that returns garbage' => static fn(string $url): array => ['unexpected' => true],
+    ];
+    foreach ($broken as $name => $transport) {
+        try {
+            $run = $lifecycleRun($lifecycleRoot('lc-throw-' . md5($name)), static fn(array &$calls) => $transport);
+            if ($run['result']['status'] !== 'UNAVAILABLE' || ($run['findings'][0] ?? null)?->isChecklist() !== true) {
+                $problems[] = "$name: status " . $run['result']['status'];
+            }
+        } catch (\Throwable $e) {
+            $problems[] = "$name escaped: " . $e::class;
+        }
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L1 a planted, stale-format, future-dated or hostile cache file never decides the verdict', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release, $bulletin): array {
+    $problems = [];
+    $secure = $release('2.4.7-p3', false, 'secure');
+    $vulnerable = static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'vulnerable', [$bulletin('APSB26-9', 'critical')]), $calls);
+    $cases = [
+        'future-dated' => json_encode(['retrieved_at' => time() + 86400 * 365, 'body' => $secure]),
+        'old format without a body' => json_encode(['retrieved_at' => time(), 'source' => 'https://evil.example', 'security_status' => 'secure', 'bulletins' => [], 'is_eol' => false]),
+        'body with an escape sequence' => json_encode(['retrieved_at' => time(), 'body' => $release('2.4.7-p3', false, 'vulnerable', [$bulletin("APSB26-1\e[2J", 'critical')])]),
+        'not JSON' => 'garbage',
+    ];
+    foreach ($cases as $name => $content) {
+        $root = $lifecycleRoot('lc-plant-' . md5($name));
+        writeFile($root . '/var/m2-performance/lifecycle/magento-community_2.4.7-p3.json', $content);
+        $run = $lifecycleRun($root, $vulnerable);
+        if (count($run['calls']) !== 1 || $run['result']['status'] !== 'OUTDATED_PATCH') {
+            $problems[] = "$name cache: " . count($run['calls']) . ' request(s), status ' . $run['result']['status'];
+        }
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L1 the cache is never written through a symlink', static function () use ($lifecycleRun, $lifecycleRoot, $work, $transport, $release): array {
+    $root = $lifecycleRoot('lc-symlink');
+    $victim = $work . '/lc-symlink-victim.txt';
+    writeFile($victim, 'KEEP');
+    $dir = $root . '/var/m2-performance/lifecycle';
+    mkdir($dir, 0700, true);
+    symlink($victim, $dir . '/magento-community_2.4.7-p3.json');
+    $run = $lifecycleRun($root, static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'secure'), $calls));
+    $problems = [];
+    if ((string)file_get_contents($victim) !== 'KEEP') {
+        $problems[] = 'the symlink target was overwritten';
+    }
+    if (count($run['calls']) !== 1 || $run['result']['status'] !== 'SUPPORTED') {
+        $problems[] = 'the symlinked cache was served or the request skipped';
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L1 a composer.lock version cannot carry escape sequences or console markup to the terminal', static function () use ($lifecycleRun, $work, $lock, $transport, $release): array {
+    $problems = [];
+    foreach (["2.4.7\e]0;PWNED\x07", '2.4.7<href=https://example.invalid>x</>'] as $i => $version) {
+        $root = buildFixture($work . '/lc-hostile-' . $i);
+        writeFile($root . '/composer.lock', $lock(['magento/product-community-edition' => $version]));
+        $run = $lifecycleRun($root, static fn(array &$calls) => $transport(200, $release('2.4.7', false, 'secure'), $calls));
+        $shown = (string)($run['result']['version'] ?? '') . ($run['result']['reason'] ?? '') . ($run['findings'][0]?->getDetails() ?? '');
+        if (preg_match('/[\x00-\x1f<>]/', $shown) === 1 || $run['calls'] !== []) {
+            $problems[] = "case $i leaked or made a request: " . json_encode($shown);
+        }
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('L2 --with-lifecycle does not hide a mistyped --areas', static function () use ($newEntry, $work): array {
+    $root = buildFixture($work . '/lc-areas');
+    $run = runEntry($newEntry, ['review', '--magento-root=' . $root, '--areas=securty', '--with-lifecycle', '--offline', '--no-interaction'], $work . '/lc-areas-cwd');
+
+    return $run['exit'] === 2 ? [] : ['exit ' . $run['exit'] . ' ' . trim(substr($run['out'], -160))];
+}, $results);
+
+cliCase('L2 review without --with-lifecycle never reports or contacts lifecycle', $tool, $work, ['composer.lock' => $lock(['magento/product-community-edition' => '2.4.7-p3'])], [
+    'areas' => 'security', 'terminal' => true, 'stdoutLacks' => ['Lifecycle (magento.watch)'],
+], $results);
+cliCase('L2 --with-lifecycle --offline without a cache says UNAVAILABLE on the terminal', $tool, $work, ['composer.lock' => $lock(['magento/product-community-edition' => '2.4.7-p3'])], [
+    'areas' => 'security', 'terminal' => true, 'args' => ['--with-lifecycle', '--offline'], 'stdoutContains' => ['Lifecycle (magento.watch): UNAVAILABLE'],
+], $results);
+cliCase('L2 an unassessed lifecycle adds no finding to the export', $tool, $work, ['composer.lock' => $lock(['magento/product-community-edition' => '2.4.7-p3'])], [
+    'areas' => 'security', 'args' => ['--with-lifecycle', '--offline'], 'absent' => ['LIFECYCLE-UNAVAILABLE', 'LIFECYCLE-UNKNOWN'],
+], $results);
+
+inProcess('L2 lifecycle:check --offline needs no env.php, exits 2 and says why, in text and JSON', static function () use ($newEntry, $work, $lock): array {
+    $root = $work . '/lc-cmd';
+    writeFile($root . '/composer.lock', $lock(['magento/product-community-edition' => '2.4.7-p3']));
+    $text = runEntry($newEntry, ['lifecycle:check', '--magento-root=' . $root, '--offline'], $work . '/lc-cmd-cwd');
+    $json = runEntry($newEntry, ['lifecycle:check', '--magento-root=' . $root, '--offline', '--format=json'], $work . '/lc-cmd-cwd');
+    $problems = [];
+    if ($text['exit'] !== 2 || str_contains($text['out'], 'UNAVAILABLE') === false) {
+        $problems[] = 'text: exit ' . $text['exit'] . ' ' . trim(substr($text['out'], -200));
+    }
+    $decoded = json_decode(substr($json['out'], (int)strpos($json['out'], '{')), true);
+    if ($json['exit'] !== 2 || ($decoded['status'] ?? null) !== 'UNAVAILABLE' || ($decoded['version'] ?? null) !== '2.4.7-p3') {
+        $problems[] = 'json: exit ' . $json['exit'] . ' ' . trim(substr($json['out'], -200));
     }
 
     return $problems;
