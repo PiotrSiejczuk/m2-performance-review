@@ -18,6 +18,7 @@ use M2Performance\Analyzer\ModulesAnalyzer;
 use M2Performance\Analyzer\OpCacheAnalyzer;
 use M2Performance\Analyzer\RedisEnhancedAnalyzer;
 use M2Performance\Analyzer\SecurityChecklistAnalyzer;
+use M2Performance\Analyzer\LifecycleAnalyzer;
 use M2Performance\Analyzer\ServerUptimeAnalyzer;
 use M2Performance\Analyzer\StaticCodeAnalyzer;
 use M2Performance\Analyzer\VarnishPerformanceAnalyzer;
@@ -112,6 +113,25 @@ class AnalysisRunner
                 unset($this->allAvailableAnalyzers[$disabled]);
             }
         }
+    }
+
+    /**
+     * Adds the lifecycle analyzer (magento.watch). It is the only analyzer that uses the network, so it
+     * exists only after an explicit opt-in and is addressed by its id ("lifecycle").
+     */
+    public function enableLifecycle(bool $offline = false): void
+    {
+        $this->allAvailableAnalyzers['lifecycle'] = new LifecycleAnalyzer($this->magentoRoot, $this->collector, $offline);
+    }
+
+    /**
+     * @return array<string, mixed>|null Result of the last lifecycle run (status, reason, release data), null when not enabled.
+     */
+    public function getLifecycleResult(): ?array
+    {
+        $analyzer = $this->allAvailableAnalyzers['lifecycle'] ?? null;
+
+        return $analyzer instanceof LifecycleAnalyzer ? $analyzer->getResult() : null;
     }
 
     /**
