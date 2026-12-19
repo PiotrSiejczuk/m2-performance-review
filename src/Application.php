@@ -12,7 +12,7 @@ class Application extends ConsoleApplication
     
     public function __construct()
     {
-        parent::__construct('M2 Performance Review Tool', self::VERSION);
+        parent::__construct('M2 Health Check', self::VERSION);
         
         // Add main command
         $command = new M2PerformanceCommand();
@@ -44,7 +44,8 @@ class Application extends ConsoleApplication
             'M2Performance\Command\MonitorCommand',
             'M2Performance\Command\CacheMonitorCommand',
             'M2Performance\Command\McpServerCommand',
-            'M2Performance\Command\BaselineCommand'
+            'M2Performance\Command\BaselineCommand',
+            'M2Performance\Command\LifecycleCommand'
         ];
         
         foreach ($additionalCommands as $commandClass) {

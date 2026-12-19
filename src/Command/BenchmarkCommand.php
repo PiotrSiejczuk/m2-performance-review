@@ -30,7 +30,7 @@ class BenchmarkCommand extends Command
         $magentoRoot = $input->getOption('magento-root');
         $scenarios = $input->getOption('scenarios');
 
-        $output->writeln('<info>M2 Performance Benchmark Tool</info>');
+        $output->writeln('<info>M2 Health Check Benchmark</info>');
         $output->writeln('============================');
         $output->writeln('');
 

@@ -32,7 +32,7 @@ class MonitorCommand extends Command
             return Command::FAILURE;
         }
 
-        $output->writeln('<info>Starting M2 Performance Monitoring Server...</info>');
+        $output->writeln('<info>Starting M2 Health Check Monitoring Server...</info>');
         $output->writeln('');
 
         try {
