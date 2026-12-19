@@ -16,6 +16,7 @@ m2-performance-review/
 │   │   ├── HttpProtocolAnalyzer.php       # HTTP/2, HSTS, compression
 │   │   ├── IndexersAnalyzer.php           # Indexers + search engine connectivity
 │   │   ├── LayoutCacheAnalyzer.php        # cacheable="false" detection
+│   │   ├── LifecycleAnalyzer.php          # NEW 1.0.6: release lifecycle + open bulletins (magento.watch, opt-in)
 │   │   ├── ModulesAnalyzer.php            # Module impact analysis
 │   │   ├── OpCacheAnalyzer.php            # PHP OPcache optimization
 │   │   ├── RedisEnhancedAnalyzer.php      # Redis / Valkey / L2 cache analysis
@@ -26,6 +27,7 @@ m2-performance-review/
 │   │
 │   ├── Command/
 │   │   ├── M2PerformanceCommand.php       # Main review command (alias: review)
+│   │   ├── LifecycleCommand.php           # NEW 1.0.6: lifecycle:check (magento.watch)
 │   │   ├── BaselineCommand.php            # NEW 1.0.4: baseline save/list/compare
 │   │   ├── McpServerCommand.php           # NEW 1.0.4: MCP server over stdio
 │   │   ├── BenchmarkCommand.php           # Performance benchmarks
@@ -47,6 +49,10 @@ m2-performance-review/
 │   ├── Service/
 │   │   ├── AnalysisRunner.php             # NEW 1.0.4: single orchestration path (review, baseline, mcp)
 │   │   ├── BaselineManager.php            # NEW 1.0.4: baseline storage + comparison
+│   │   ├── InstalledMagentoVersion.php    # NEW 1.0.6: distribution + exact version from composer.lock
+│   │   ├── LifecycleDataUnavailable.php   # NEW 1.0.6: UNKNOWN / UNAVAILABLE outcome of a lifecycle lookup
+│   │   ├── MagentoWatchClient.php         # NEW 1.0.6: magento.watch client (fixed host, validated, cached)
+│   │   ├── ReleaseAssetSelector.php       # NEW 1.0.6: release asset + checksum for the running PHAR name
 │   │   ├── ControllerUrlFetchScanner.php  # NEW 1.0.5: tokenizer scan for controllers fetching a request-supplied URL
 │   │   ├── DocrootResolver.php            # NEW 1.0.5: web root from --docroot, config, vhost, else pub/
 │   │   ├── ClientLogoResolver.php         # NEW 1.0.4.5: client logo for the HTML report (option, theme, admin config)
@@ -84,7 +90,9 @@ m2-performance-review/
 │   └── index.php                          # PHAR entry point
 │
 ├── bin/
-│   └── m2-performance.php                 # CLI executable (source install)
+│   ├── bootstrap.php                      # NEW 1.0.6: shared CLI bootstrap
+│   ├── m2-health-check.php                # NEW 1.0.6: entry point (source install)
+│   └── m2-performance.php                 # Legacy entry point, same code
 │
 ├── tests/
 │   └── run-fixtures.php                   # NEW 1.0.5: dependency-free fixture suite (sources or PHAR)
@@ -96,8 +104,10 @@ m2-performance-review/
 │   └── screenshots/                       # report and terminal screenshots (release notes)
 │
 ├── build-phar.php                         # PHAR build script (+ metadata, .sha256)
-├── m2-performance.phar                    # Release PHAR
-├── m2-performance.phar.sha256             # Release checksum (self-update)
+├── m2-health-check.phar                   # Release PHAR (NEW 1.0.6 name)
+├── m2-health-check.phar.sha256            # Release checksum (self-update)
+├── m2-performance.phar                    # Same build under the legacy name (existing installs)
+├── m2-performance.phar.sha256             # Legacy-name checksum (self-update of older clients)
 ├── composer.json                          # Dependencies
 ├── README.md                              # Documentation
 ├── CHANGELOG.md                           # Version history

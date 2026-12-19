@@ -5,6 +5,55 @@ All notable changes to the Magento 2 Performance Review Tool will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.6] - 2026-12-19
+
+**M2 Health Check** (formerly M2 Performance Review Tool): a compatible rename, and an opt-in release lifecycle check.
+
+### Added
+- **New name and entry points** (#35, #36) - `bin/m2-health-check.php` and `m2-health-check.phar`. Both names run the same code:
+  the entry points are thin wrappers around `bin/bootstrap.php`, and the release publishes one build as two byte-identical
+  PHARs, each with its own `.sha256`. The PHAR maps a fixed internal alias, so it does not depend on its file name.
+- **Release lifecycle check against magento.watch** (#39), opt-in: `lifecycle:check` (text or `--format=json`, `--offline`) and
+  `review --with-lifecycle`. The exact version and distribution (Open Source, Adobe Commerce, Mage-OS) come from `composer.lock`
+  or `vendor/composer/installed.json`. Statuses `SUPPORTED`, `OUTDATED_PATCH`, `EOL`, `UNKNOWN`, `UNAVAILABLE`; findings
+  `LIFECYCLE-EOL` (High) and `LIFECYCLE-OPEN-BULLETINS` (High with a critical bulletin, else Medium). `lifecycle:check` exits
+  0 supported, 1 end of life or open bulletins, 2 not assessed. A failed lookup is a checklist reminder and exit 2, never a
+  healthy result, and any failure or unexpected exception is contained, so a slow or unreachable magento.watch can not block
+  or fail a review. Only distribution and version are sent, to a fixed host (HTTPS, no redirects, 5 s, 1 MB cap); every field
+  that is printed is validated, so a hostile answer, cache file or `composer.lock` cannot inject terminal escape sequences or
+  console markup. Answers are cached 24 hours; the cache stores the raw answer and re-validates it on read, and ignores
+  symlinks, files owned by another user and future-dated files (the store's `var/` is writable by the web user), and is
+  written atomically.
+- **Compatibility regression suite** (#38) - old and new entry points must give the same `--version` output, findings, default
+  report file names, exit codes and baseline behaviour; updater asset selection is tested against single-PHAR and dual-PHAR
+  release layouts, including the order that clients before 1.0.6 depend on.
+
+### Changed
+- **Visible branding** (#35): banner, application name, `--help`, HTML/Markdown report titles and `self-update` messages say
+  M2 Health Check. `--version` now prints `M2 Health Check <version>`: scripts that match the old text should match the number.
+- **`self-update`** (#37) updates a PHAR in place with the release asset that carries its own name (`m2-performance.phar`
+  stays `m2-performance.phar`), falls back to the first PHAR of the release, and picks the matching checksum asset.
+  Installs of 1.0.5 and older keep working: both `.sha256` files list both PHAR names (same bytes, same hash), so every
+  PHAR and checksum pairing an old client can make verifies, whatever order GitHub lists the assets in.
+- `composer.json`: description, keywords and URLs; `bin` pointed at a file that did not exist and now lists the two entry points.
+
+### Not changed on purpose
+- The `review` command and its options, exit codes, JSON/CSV keys, default export file names (`m2_performance_report_*`),
+  `var/m2-performance/baselines`, the SARIF tool name, the MCP server name, `M2PERFORMANCE_DEBUG`, the `M2Performance\`
+  namespace, the Composer package name and all scoring.
+- The updater still queries the repository under its current URL. The repository is renamed to `m2-health-check` after this
+  release; GitHub redirects the old path before and after, so this is the one URL that is safe in a release published before
+  the rename.
+
+### Technical Improvements
+- Validation: 94 fixture cases on PHP 8.4 (sources and PHAR under both names) and PHP 8.1; every new fixture was shown to fail
+  when its fix is removed. The built PHAR was run with magento.watch blackholed (gives up after 5 s, UNAVAILABLE, review exit
+  code unchanged) and with no network at all. The checksum parser of the published 1.0.4.5 and 1.0.5 clients was run against
+  the new manifests for all four PHAR and checksum pairings. `lifecycle:check` was run against the live API.
+- An independent review of the diff led to these fixes before release: a `security.status` of `unknown` is now `UNKNOWN` and
+  not an open-bulletins finding, inconsistent answers are `UNAVAILABLE`, `review --with-lifecycle` no longer hides a mistyped
+  `--areas`, and `curl_close()` (a no-op since PHP 8.0, deprecated in 8.5) is gone.
+
 ## [1.0.5] - 2026-12-18
 
 Security release: new checks for the weaknesses behind recent internet-facing incidents, and findings that say
