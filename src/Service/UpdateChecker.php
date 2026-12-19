@@ -53,7 +53,7 @@ class UpdateChecker
                 'http' => [
                     'method' => 'GET',
                     'header' => [
-                        'User-Agent: M2-Performance-Tool',
+                        'User-Agent: M2-Health-Check',
                         'Accept: application/vnd.github.v3+json'
                     ],
                     'timeout' => $timeoutSeconds
