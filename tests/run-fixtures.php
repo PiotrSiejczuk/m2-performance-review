@@ -953,6 +953,67 @@ inProcess('L2 lifecycle:check --offline needs no env.php, exits 2 and says why, 
     return $problems;
 }, $results);
 
+// ---------------------------------------------------------------- report branding (1.0.6.1)
+$repoUrl = 'https://github.com/PiotrSiejczuk/m2-health-check';
+inProcess('B1 the HTML report header logo and footer say M2 Health Check and link to the repository', static function () use ($newEntry, $work, $repoUrl): array {
+    $root = buildFixture($work . '/b1-store');
+    $cwd = $work . '/b1-cwd';
+    $run = runEntry($newEntry, ['review', '--magento-root=' . $root, '--areas=security', '--export=html', '--no-interaction'], $cwd);
+    $file = (glob($cwd . '/m2_performance_report_*.html') ?: [''])[0];
+    if ($file === '') {
+        return ['no HTML report written (exit ' . $run['exit'] . ')'];
+    }
+    $html = (string)file_get_contents($file);
+    $problems = [];
+    preg_match('~<svg class="m2p-logo-full".*?</svg>~s', $html, $logo);
+    $logo = $logo[0] ?? '';
+    if (str_contains($logo, '<title id="m2p-logo-title">M2 Health Check</title>') === false) {
+        $problems[] = 'full logo title is not "M2 Health Check"';
+    }
+    foreach (['>HEALTH<', '>CHECK<', '>M2<'] as $word) {
+        if (str_contains($logo, $word) === false) {
+            $problems[] = "full logo lacks $word";
+        }
+    }
+    foreach (['PERFORMANCE', 'REVIEW', 'Performance Review'] as $old) {
+        if (str_contains($html, $old) === true) {
+            $problems[] = "old brand text still in the report: $old";
+        }
+    }
+    if (str_contains($html, '<a href="' . $repoUrl . '" target="_blank" rel="noopener noreferrer">M2 Health Check</a>') === false) {
+        $problems[] = 'footer link to the repository is missing or lacks rel="noopener noreferrer"';
+    }
+
+    return $problems;
+}, $results);
+
+inProcess('B1 the generate report HTML footer links to the repository', static function () use ($newEntry, $work, $repoUrl): array {
+    $root = buildFixture($work . '/b1g-store');
+    $out = $work . '/b1g-cwd/report.html';
+    $run = runEntry($newEntry, ['generate', 'report', '--format=html', '--output=' . $out, '--magento-root=' . $root, '--no-interaction'], $work . '/b1g-cwd');
+    if (is_file($out) === false) {
+        return ['no HTML written (exit ' . $run['exit'] . '): ' . trim(substr($run['out'], -200))];
+    }
+
+    return str_contains((string)file_get_contents($out), '<a href="' . $repoUrl . '" target="_blank" rel="noopener noreferrer">M2 Health Check</a>') ? [] : ['footer link missing'];
+}, $results);
+
+inProcess('L1 a single CVE reads "1 CVE", several read "N CVEs"', static function () use ($lifecycleRun, $lifecycleRoot, $transport, $release): array {
+    $one = ['id' => 'APSB26-1', 'severity' => 'critical', 'publishedDate' => '2026-10-13', 'cves' => ['CVE-1'], 'fixedIn' => null, 'isolatedPatches' => []];
+    $two = ['id' => 'APSB26-2', 'severity' => 'critical', 'publishedDate' => '2026-10-12', 'cves' => ['CVE-1', 'CVE-2'], 'fixedIn' => null, 'isolatedPatches' => []];
+    $run = $lifecycleRun($lifecycleRoot('lc-plural'), static fn(array &$calls) => $transport(200, $release('2.4.7-p3', false, 'vulnerable', [$one, $two]), $calls));
+    $details = ($run['findings'][0] ?? null)?->getDetails() ?? '';
+    $problems = [];
+    if (str_contains($details, 'APSB26-1 (critical, 2026-10-13, 1 CVE)') === false) {
+        $problems[] = 'singular form missing';
+    }
+    if (str_contains($details, 'APSB26-2 (critical, 2026-10-12, 2 CVEs)') === false) {
+        $problems[] = 'plural form missing';
+    }
+
+    return $problems;
+}, $results);
+
 // ----------------------------------------------------------------
 removeTree($work);
 printf("\n%d passed, %d failed, %d skipped\n", $results['pass'], $results['fail'], $results['skip']);
