@@ -3,7 +3,7 @@
   "description": "M2 Health Check (formerly M2 Performance Review Tool): performance, security, configuration and operational checks for Magento 2 / Adobe Commerce",
   "type": "project",
   "license": "GPL-3.0",
-  "version": "1.0.6",
+  "version": "1.0.6.1",
   "authors": [
     {
       "name": "Piotr Siejczuk",

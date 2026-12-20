@@ -1,4 +1,4 @@
-# M2 Health Check v1.0.6
+# M2 Health Check v1.0.6.1
 
 > Formerly **M2 Performance Review Tool**. Same open source project and the same `review` command, with a name that fits what it checks: performance, security, configuration, codebase and operational health. See [Compatibility & Migration](#-compatibility--migration).
 
@@ -132,8 +132,8 @@ A health check for Magento 2 (performance, security, configuration and operation
 ### Option 1: Download Pre-built PHAR (Recommended)
 ```bash
 # Download the release PHAR and its checksum
-wget https://github.com/PiotrSiejczuk/m2-health-check/raw/v1.0.6/m2-health-check.phar
-wget https://github.com/PiotrSiejczuk/m2-health-check/raw/v1.0.6/m2-health-check.phar.sha256
+wget https://github.com/PiotrSiejczuk/m2-health-check/raw/v1.0.6.1/m2-health-check.phar
+wget https://github.com/PiotrSiejczuk/m2-health-check/raw/v1.0.6.1/m2-health-check.phar.sha256
 
 # Verify integrity (the checksum file also lists the legacy-named copy, which you did not download)
 sha256sum -c --ignore-missing m2-health-check.phar.sha256

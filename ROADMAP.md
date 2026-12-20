@@ -1,7 +1,7 @@
-# Magento 2 Performance Review Tool - Roadmap
+# M2 Health Check - Roadmap
 
-## Current Status: v1.0.6
-v1.0.6 M2 Health Check: compatible rename (same build under `m2-health-check.phar` and `m2-performance.phar`), opt-in release lifecycle check (magento.watch).
+## Current Status: v1.0.6.1
+v1.0.6.1: report header logo and footer link, CVE plural. v1.0.6 M2 Health Check: compatible rename (same build under `m2-health-check.phar` and `m2-performance.phar`), opt-in release lifecycle check (magento.watch).
 
 v1.0.5 security release (rule IDs and evidence classes, checklist tier, docroot-aware exposure checks, key/dump/secret/dev-module/URL-fetch/sandbox checks, CI and a fixture suite).
 
