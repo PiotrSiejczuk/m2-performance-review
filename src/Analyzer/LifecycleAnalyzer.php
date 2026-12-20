@@ -156,7 +156,7 @@ class LifecycleAnalyzer implements AnalyzerInterface
                 $bulletin['id'],
                 $bulletin['severity'],
                 $bulletin['published'] !== '' ? ', ' . $bulletin['published'] : '',
-                $bulletin['cve_count'] > 0 ? ', ' . $bulletin['cve_count'] . ' CVEs' : ''
+                $bulletin['cve_count'] > 0 ? ', ' . $bulletin['cve_count'] . ($bulletin['cve_count'] === 1 ? ' CVE' : ' CVEs') : ''
             );
         }
         $more = count($bulletins) > 10 ? sprintf("\n  ... and %d more", count($bulletins) - 10) : '';
