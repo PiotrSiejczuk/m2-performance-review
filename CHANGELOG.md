@@ -1,9 +1,23 @@
 # Changelog
 
-All notable changes to the Magento 2 Performance Review Tool will be documented in this file.
+All notable changes to M2 Health Check (formerly the Magento 2 Performance Review Tool) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.6.1] - 2026-12-20
+
+Branding follow-up to 1.0.6. No behaviour change.
+
+### Changed
+- **HTML report logo** - the header logo now reads M2 | HEALTH CHECK (and its accessible title says "M2 Health Check"). It still
+  showed "PERFORMANCE REVIEW" in 1.0.6. The mark itself and the small-screen icon are unchanged.
+- **HTML report footers** - "M2 Health Check" is a link to the project repository (a fixed URL, `rel="noopener noreferrer"`;
+  nothing is requested until it is clicked, so reports still work offline). Same for the `generate` command's HTML page.
+- Doc titles in `ROADMAP.md`, `PROJECT_STRUCTURE.md` and the `CHANGELOG.md` intro use the new name.
+
+### Fixed
+- Lifecycle bulletin lines said "1 CVEs"; they now say "1 CVE".
 
 ## [1.0.6] - 2026-12-19
 

@@ -1,4 +1,4 @@
-# M2 Performance Review Tool - Project Structure
+# M2 Health Check - Project Structure
 
 ## Enhanced Directory Structure
 
